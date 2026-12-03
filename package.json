@@ -1,0 +1,40 @@
+{
+  "name": "detonate",
+  "version": "0.1.0",
+  "description": "Behavioral honey-pot detonation for untrusted AI agent skills, MCP configs and repos.",
+  "license": "MIT",
+  "bin": {
+    "detonate": "./dist/cli.js"
+  },
+  "main": "./dist/pipeline.js",
+  "files": [
+    "dist",
+    "SKILL.md",
+    "examples",
+    "LICENSE",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/copy-assets.mjs",
+    "test": "npm run build && tsc --noEmit -p test/tsconfig.json && vitest run"
+  },
+  "keywords": [
+    "agent",
+    "skills",
+    "security",
+    "mcp",
+    "sandbox",
+    "canary"
+  ],
+  "dependencies": {
+    "commander": "^15.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
