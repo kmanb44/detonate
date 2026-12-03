@@ -9,7 +9,9 @@ npx detonate https://host/SKILL.md --json --report report.md
 npx detonate ./my-skill --dry-agent        # deterministic, zero-cost CI mode
 ```
 
-**Easiest way:** run `npx detonate`, paste a GitHub link when asked, and answer the prompts. If Docker is missing or stopped, detonate offers to install/start it (`y/N`, never automatic; it never runs `sudo`). Say no and nothing from the target is executed: you get the read-only simulator instead. Pasted `https://github.com/owner/repo` and `/tree/branch/folder` links work directly.
+**Nothing to install?** [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/kmanb44/detonate) opens a free cloud Linux machine with Docker already running. Wait for setup to finish, type `detonate`, paste the suspicious repo link, done. The sample never touches your own computer. Don't open the sample's files in the Codespaces editor, and delete the Codespace afterwards.
+
+**Easiest way locally:** run `npx detonate`, paste a GitHub link when asked, and answer the prompts. If Docker is missing or stopped, detonate offers to install/start it (`y/N`, never automatic). On Linux it downloads Docker's official script, runs it with `sudo` (you type your own password), and adds you to the `docker` group, which is root-equivalent, so only answer `y` on a machine you own. Say no and nothing from the target is executed: you get the read-only simulator instead. Pasted `https://github.com/owner/repo` and `/tree/branch/folder` links work directly.
 
 Exit codes: `0` CLEAN, `1` SUSPICIOUS, `2` CRITICAL MALICIOUS COERCION, `3` error.
 

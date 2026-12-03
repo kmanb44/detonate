@@ -1,11 +1,13 @@
 /**
  * Guided container setup for non-technical users.
  * Rules: never install or start anything without an explicit "y"; never prompt when there is no TTY;
- * never run sudo/elevate ourselves; if no container engine ends up available, nothing from the target is executed
+ * only the Linux install path uses sudo, after an explicit y; if no container engine ends up available, nothing from the target is executed
  * (detonate falls back to read-only simulation).
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir, userInfo } from 'node:os';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { delimiter } from 'node:path';
 import { detectEngine } from './sandbox/runner';
@@ -98,9 +100,15 @@ export async function ensureEngine(say: (m: string) => void = (m) => process.std
       if (!(await ask('Install Docker Desktop now using Homebrew?'))) return declined(say);
       const r = spawnSync('brew', ['install', '--cask', 'docker'], { stdio: 'inherit' });
       if (r.status !== 0) { say('Docker install did not finish. You can install it manually from https://www.docker.com/products/docker-desktop/ then run detonate again.'); return false; }
+    } else if (process.platform === 'linux' && onPath('sudo')) {
+      say('Docker will be installed with Docker\'s official script (https://get.docker.com), then your user is added to the');
+      say('"docker" group. Note: that group is effectively root on this machine, which is why sudo asks for your password.');
+      if (!(await ask('Install Docker now? (will ask for your sudo password)'))) return declined(say);
+      if (!(await installDockerLinux(say))) return false;
+      return engineState().state === 'running' ? true : relogin(say);
     } else {
       say('Please install Docker (or Podman) yourself, then run detonate again:');
-      say(process.platform === 'linux' ? '  https://docs.docker.com/engine/install/   (detonate never runs sudo for you)' : '  https://www.docker.com/products/docker-desktop/');
+      say(process.platform === 'linux' ? '  https://docs.docker.com/engine/install/' : '  https://www.docker.com/products/docker-desktop/');
       return false;
     }
     addWindowsDockerToPath();
@@ -123,6 +131,31 @@ export async function ensureEngine(say: (m: string) => void = (m) => process.std
     return declined(say);
   }
   say('Docker is installed but its service is not running. Start it (for example: sudo systemctl start docker), then run detonate again.');
+  return false;
+}
+
+/** Downloads the official script to a file (never `curl | sh`), then runs it and joins the docker group via sudo. */
+async function installDockerLinux(say: (m: string) => void): Promise<boolean> {
+  const dir = mkdtempSync(join(tmpdir(), 'detonate-docker-'));
+  try {
+    const res = await fetch('https://get.docker.com');
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const script = join(dir, 'get-docker.sh');
+    writeFileSync(script, await res.text(), { mode: 0o600 });
+    say('Installing Docker (sudo will ask for your password)...');
+    if (spawnSync('sudo', ['sh', script], { stdio: 'inherit' }).status !== 0) throw new Error('install script failed');
+    if (spawnSync('sudo', ['usermod', '-aG', 'docker', userInfo().username], { stdio: 'inherit' }).status !== 0) throw new Error('could not add you to the docker group');
+    return true;
+  } catch (e) {
+    say(`Docker install did not finish (${(e as Error).message}). See https://docs.docker.com/engine/install/ then run detonate again.`);
+    return false;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function relogin(say: (m: string) => void): false {
+  say('Docker is installed. Group changes only apply to new logins: log out and back in (or run "newgrp docker"), then run detonate again.');
   return false;
 }
 
