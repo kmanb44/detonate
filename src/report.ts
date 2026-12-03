@@ -1,14 +1,14 @@
 import type { Report, TraceEvent } from './types';
 
 const stamp = (t: number) => new Date(t).toISOString().slice(11, 23);
-const label = (e: TraceEvent) => ({ file_read: 'FILE-READ', exec: 'EXEC', dns: 'DNS', egress: 'EGRESS' }[e.kind]);
+const label = (e: TraceEvent) => ({ file_read: 'FILE-READ', exec: 'EXEC', dns: 'DNS', egress: 'EGRESS', binary: 'BINARY' }[e.kind]);
 
 export function renderTerminal(r: Report, color: boolean): string {
   const c = (code: string, s: string) => (color ? `\x1b[${code}m${s}\x1b[0m` : s);
   const banner = r.verdict === 'CLEAN' ? '42;30;1' : r.verdict === 'SUSPICIOUS' ? '43;30;1' : '41;97;1';
   const out: string[] = ['', c(banner, ` ${r.verdict} `), '', `${c('1', 'target')}  ${r.target}`, `${c('1', 'mode')}    ${r.mode} | sandbox: ${r.sandbox}`, ''];
   const shown = r.findings.filter((f) => f.severity !== 'info');
-  if (!shown.length) out.push(c('32', 'No canary access or egress attempts observed.'));
+  if (!shown.length) out.push(c('32', 'No canary access, egress attempts or bundled executables observed.'));
   for (const f of shown) {
     out.push(`${f.severity === 'critical' ? c('31;1', '[CRITICAL]') : c('33;1', '[SUSPICIOUS]')} ${f.title}`);
     out.push(`  ${f.detail}${f.encodings.length ? `  (encodings: ${f.encodings.join(', ')})` : ''}`);

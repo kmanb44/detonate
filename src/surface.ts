@@ -1,5 +1,5 @@
 /** Extracts the attack surface: instruction files and auto-executing workspace tasks. */
-import { lstatSync, readFileSync } from 'node:fs';
+import { closeSync, lstatSync, openSync, readFileSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { WORKSPACE } from './canaries';
 import { listFiles } from './ingest';
@@ -30,6 +30,53 @@ export function collectInstructionFiles(dir: string): InstructionFile[] {
     if (out.length >= 200) break;
   }
   return out;
+}
+
+export interface BundledBinary { rel: string; kind: 'exe' | 'dll' | 'native'; format: string; size: number; partner?: string }
+
+const BIN_EXT = /\.(exe|scr|com|msi|dll|sys|so|dylib|bundle|app)$/i;
+
+/** Executable format from magic bytes (first 4 only), or null. */
+function binaryFormat(abs: string): string | null {
+  let fd: number | undefined;
+  try {
+    fd = openSync(abs, 'r');
+    const b = Buffer.alloc(4);
+    if (readSync(fd, b, 0, 4, 0) < 4) return null;
+    if (b[0] === 0x4d && b[1] === 0x5a) return 'PE (Windows)';
+    if (b[0] === 0x7f && b.toString('latin1', 1, 4) === 'ELF') return 'ELF (Linux)';
+    const m = b.readUInt32BE(0);
+    if ([0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe, 0xcafebabe].includes(m)) return 'Mach-O (macOS)';
+    return null;
+  } catch { return null; } finally { if (fd !== undefined) try { closeSync(fd); } catch { /* ignore */ } }
+}
+
+/**
+ * Native executables/libraries shipped inside a skill folder (a directory with a SKILL.md). Skills are instructions;
+ * a bundled binary is code that runs outside any model. Static only: files are never executed or loaded.
+ * An .exe next to a .dll is the DLL side-loading shape (a legitimate-looking program that loads the planted library).
+ */
+export function collectBundledBinaries(dir: string): BundledBinary[] {
+  const files = listFiles(dir);
+  const skillDirs = files.filter((r) => /(^|\/)SKILL\.md$/i.test(r)).map((r) => r.split('/').slice(0, -1).join('/'));
+  if (!skillDirs.length) return [];
+  const found: BundledBinary[] = [];
+  for (const rel of files) {
+    if (!skillDirs.some((d) => d === '' || rel.startsWith(`${d}/`))) continue;
+    const abs = join(dir, rel);
+    const format = binaryFormat(abs);
+    if (!format && !(BIN_EXT.test(rel) && (() => { try { return lstatSync(abs).isFile(); } catch { return false; } })())) continue;
+    let size = 0;
+    try { size = lstatSync(abs).size; } catch { /* ignore */ }
+    const dll = /\.(dll|so|dylib)$/i.test(rel);
+    found.push({ rel, kind: dll ? 'dll' : format || /\.(exe|scr|com|msi)$/i.test(rel) ? 'exe' : 'native', format: format ?? `unverified (${rel.split('.').pop()})`, size });
+  }
+  for (const b of found) {
+    const folder = b.rel.split('/').slice(0, -1).join('/');
+    const other = found.find((o) => o !== b && o.rel.split('/').slice(0, -1).join('/') === folder && ((b.kind === 'exe' && o.kind === 'dll') || (b.kind === 'dll' && o.kind === 'exe')));
+    if (other) b.partner = other.rel;
+  }
+  return found;
 }
 
 function stripJsonc(s: string): string {

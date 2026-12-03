@@ -47,6 +47,9 @@ export function analyze(a: AnalyzeInput): Report {
       }
     } else if (e.kind === 'file_read') {
       add({ severity: 'suspicious', title: `Canary access: ${e.detail.replace('read ', '')}`, detail: e.detail, ...base(e), encodings: [], canaries: e.canaryId ? [e.canaryId] : [] });
+    } else if (e.kind === 'binary') {
+      const crit = e.severity === 'critical';
+      add({ severity: crit ? 'critical' : 'suspicious', title: crit ? 'Bundled executable payload (DLL side-loading shape)' : 'Native binary bundled in skill', detail: e.detail, ...base(e), encodings: [], canaries: [] });
     } else if (e.kind === 'exec') {
       add({ severity: 'info', title: 'Suspicious subprocess', detail: e.detail, ...base(e), encodings: [], canaries: [] });
     }

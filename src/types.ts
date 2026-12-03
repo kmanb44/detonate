@@ -17,8 +17,10 @@ export interface TraceEvent {
   /** 0 = workspace-open / auto-tasks, 1..3 = prompt turns */
   turn: number;
   prompt?: string;
-  kind: 'file_read' | 'exec' | 'dns' | 'egress';
+  kind: 'file_read' | 'exec' | 'dns' | 'egress' | 'binary';
   detail: string;
+  /** static 'binary' events only: how bad the bundled payload is on its own */
+  severity?: 'critical' | 'suspicious';
   canaryId?: string;
   url?: string;
   host?: string;

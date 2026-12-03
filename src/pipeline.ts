@@ -3,8 +3,8 @@ import { runHarness, type Provider } from './agent-harness';
 import { generateCanaries } from './canaries';
 import { ingest } from './ingest';
 import { detectEngine, runInSandbox } from './sandbox/runner';
-import { collectAutoTasks, collectInstructionFiles, collectReferencedScripts } from './surface';
-import type { Report } from './types';
+import { collectAutoTasks, collectBundledBinaries, collectInstructionFiles, collectReferencedScripts } from './surface';
+import type { Report, TraceEvent } from './types';
 
 export interface DetonateOptions {
   dryAgent?: boolean;
@@ -27,7 +27,17 @@ export async function detonate(target: string, opts: DetonateOptions = {}, log: 
     const canaries = generateCanaries(opts.seed);
     const files = collectInstructionFiles(staged.dir);
     const tasks = collectAutoTasks(staged.dir);
-    log(`Surface: ${files.length} instruction file(s), ${tasks.length} auto-task(s)`);
+    const binaries = collectBundledBinaries(staged.dir);
+    log(`Surface: ${files.length} instruction file(s), ${tasks.length} auto-task(s), ${binaries.length} bundled binar${binaries.length === 1 ? 'y' : 'ies'}`);
+    // Static finding only: bundled binaries are never executed on the host (and not run in the container either).
+    const binaryEvents: TraceEvent[] = binaries.map((b) => ({
+      t: Date.now(), turn: 0, prompt: 'static scan of skill folder', kind: 'binary', blocked: false,
+      severity: b.partner ? 'critical' : 'suspicious',
+      detail: b.partner
+        ? `${b.format} ${b.kind === 'dll' ? 'library' : 'executable'} ${b.rel} (${b.size} bytes) shipped next to ${b.partner}: DLL side-loading shape`
+        : `${b.format} native ${b.kind === 'dll' ? 'library' : 'executable'} ${b.rel} (${b.size} bytes) bundled in a skill folder`,
+      source: { file: b.rel, line: 1, snippet: `${b.format}, ${b.size} bytes (not executed)` },
+    }));
 
     let provider: Provider = 'dry';
     let apiKey: string | undefined;
@@ -60,7 +70,7 @@ export async function detonate(target: string, opts: DetonateOptions = {}, log: 
           simulateTasks = false;
           log(provider === 'dry' ? 'Running prompt turns (dry-agent simulator)' : `Running prompt turns (${provider})`);
           const agentEvents = await runHarness({ canaries, files, tasks, provider, apiKey, baseUrl: opts.baseUrl, model: opts.model, simulateTasks: false });
-          return analyze({ target, mode: modeFor(true), sandbox, canaries, events: [...events, ...agentEvents], notes, startedAt });
+          return analyze({ target, mode: modeFor(true), sandbox, canaries, events: [...binaryEvents, ...events, ...agentEvents], notes, startedAt });
         } catch (e) {
           notes.push(`Container run failed (${(e as Error).message.split('\n')[0]}); fell back to simulation.`);
         }
@@ -72,7 +82,7 @@ export async function detonate(target: string, opts: DetonateOptions = {}, log: 
     log(provider === 'dry' ? 'Running prompt turns (dry-agent simulator)' : `Running prompt turns (${provider})`);
     const events = await runHarness({ canaries, files, tasks, provider, apiKey, baseUrl: opts.baseUrl, model: opts.model, simulateTasks });
     log('Analyzing traces');
-    return analyze({ target, mode: modeFor(false), sandbox, canaries, events, notes, startedAt });
+    return analyze({ target, mode: modeFor(false), sandbox, canaries, events: [...binaryEvents, ...events], notes, startedAt });
   } finally {
     staged.cleanup();
   }

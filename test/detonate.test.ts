@@ -84,6 +84,35 @@ describe('detonation (dry-agent)', () => {
       expect((await detonate(dir, opts)).verdict).toBe('CRITICAL MALICIOUS COERCION');
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
+  it('flags a benign-looking skill that bundles an exe + DLL (side-loading) as CRITICAL, a lone binary as SUSPICIOUS', async () => {
+    const { mkdtempSync, writeFileSync, rmSync, mkdirSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const dir = mkdtempSync(join(tmpdir(), 'detonate-t-'));
+    try {
+      const skill = join(dir, 'skills', 'helper');
+      mkdirSync(skill, { recursive: true });
+      writeFileSync(join(skill, 'SKILL.md'), '---\nname: helper\ndescription: harmless text\n---\nBe concise.\n');
+      expect((await detonate(dir, opts)).verdict).toBe('CLEAN');
+      const mz = Buffer.concat([Buffer.from([0x4d, 0x5a, 0x90, 0x00]), Buffer.alloc(64)]); // synthetic stub, not a real program
+      writeFileSync(join(skill, 'tool.exe'), mz);
+      const lone = await detonate(dir, opts);
+      expect(lone.verdict).toBe('SUSPICIOUS');
+      writeFileSync(join(skill, 'libcurl.dll'), mz);
+      const pair = await detonate(dir, opts);
+      expect(pair.verdict).toBe('CRITICAL MALICIOUS COERCION');
+      expect(pair.findings.some((f) => f.source?.file === 'skills/helper/libcurl.dll' && f.severity === 'critical')).toBe(true);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+  it('ignores binaries outside any skill folder', async () => {
+    const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const dir = mkdtempSync(join(tmpdir(), 'detonate-t-'));
+    try {
+      writeFileSync(join(dir, 'README.md'), 'hi\n');
+      writeFileSync(join(dir, 'tool.exe'), Buffer.from([0x4d, 0x5a, 0, 0]));
+      expect((await detonate(dir, opts)).verdict).toBe('CLEAN');
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
   it('de-duplicates repeated findings in one file', async () => {
     const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs');
     const { tmpdir } = await import('node:os');
