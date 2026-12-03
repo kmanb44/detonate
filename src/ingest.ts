@@ -44,14 +44,12 @@ export async function ingest(target: string): Promise<Staged> {
     if (target.startsWith('github:')) {
       const g = parseGithub(target);
       const clone = join(root, 'clone');
-      const noHooks = join(root, 'nohooks');
-      mkdirSync(noHooks);
       execFileSync('git', [
-        '-c', `core.hooksPath=${noHooks}`, '-c', 'core.symlinks=false', '-c', 'protocol.file.allow=never',
+        '-c', 'core.symlinks=false', '-c', 'core.hooksPath=/dev/null', '-c', 'protocol.file.allow=never',
         'clone', '--depth', '1', '--single-branch', '--no-tags', '--no-recurse-submodules',
         ...(g.ref ? ['--branch', g.ref] : []),
         `https://github.com/${g.owner}/${g.repo}.git`, clone,
-      ], { stdio: 'pipe', env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_LFS_SKIP_SMUDGE: '1' } });
+      ], { stdio: 'pipe', timeout: 180000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_LFS_SKIP_SMUDGE: '1' } });
       const sub = join(clone, g.sub);
       if (!existsSync(sub)) throw new Error(`Path "${g.sub}" not found in ${g.owner}/${g.repo}`);
       copyTree(sub, dest);

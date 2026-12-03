@@ -5,14 +5,15 @@ import type { Provider } from './agent-harness';
 import { VERSION } from './analyzer';
 import { detonate } from './pipeline';
 import { renderMarkdown, renderTerminal } from './report';
+import { askText, ensureEngine } from './setup';
+import { normalizeTarget } from './target';
 
 const program = new Command();
 program
   .name('detonate')
   .description('Detonate untrusted agent skills, MCP configs and repos in a canary-seeded sandbox.')
   .version(VERSION)
-  .argument('<target>', './dir, github:owner/repo[/path][@ref], or a raw SKILL.md URL')
-  .option('--dry-agent', 'deterministic simulator, no API key or container (zero-cost CI)')
+  .argument('[target]', 'GitHub link, owner/repo, ./dir, github:owner/repo[/path][@ref], or a raw SKILL.md URL (omit to be asked)')  .option('--dry-agent', 'deterministic simulator, no API key or container (zero-cost CI)')
   .option('--provider <name>', 'anthropic | openai | local')
   .option('--model <id>', 'model id for the live agent')
   .option('--base-url <url>', 'OpenAI-compatible endpoint (local provider)')
@@ -21,8 +22,28 @@ program
   .option('--seed <hex>', 'canary seed', '9f8a2b')
   .option('--json', 'print the report as JSON on stdout')
   .option('--report <file>', 'write a markdown incident card')
-  .action(async (target: string, o) => {
+  .action(async (targetArg: string | undefined, o) => {
     const stderr = process.stderr;
+    const interactive = !!process.stdin.isTTY && !!stderr.isTTY && !o.json;
+    let target: string;
+    try {
+      let raw = targetArg;
+      if (!raw) {
+        if (!interactive) throw new Error('No target given. Usage: npx detonate <github link | folder>');
+        stderr.write('detonate runs an untrusted AI skill/repo in a sealed container and shows what it tries to steal.\n');
+        raw = await askText('Paste a GitHub link (or a folder path) and press Enter: ');
+      }
+      target = normalizeTarget(raw);
+    } catch (e) {
+      stderr.write(`detonate: ${(e as Error).message}\n`);
+      process.exitCode = 3;
+      return;
+    }
+    // Guided Docker setup: only when a container would be used, only with a person at the keyboard.
+    if (interactive && !o.dryAgent && o.docker !== false) {
+      if (!(await ensureEngine())) o.docker = false; // no container => nothing is executed, simulation only
+    }
+    stderr.write(`Target: ${target}\n`);
     const frames = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏';
     let timer: NodeJS.Timeout | undefined;
     let msg = '';

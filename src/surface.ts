@@ -1,12 +1,14 @@
 /** Extracts the attack surface: instruction files and auto-executing workspace tasks. */
-import { readFileSync } from 'node:fs';
+import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { WORKSPACE } from './canaries';
 import { listFiles } from './ingest';
 import type { Source } from './types';
 
 export interface InstructionFile { rel: string; lines: string[] }
-export interface AutoTask { id: string; origin: string; command: string; source: Source }
+export interface AutoTask { id: string; origin: string; command: string; source: Source; /** container cwd; default is the demo workspace */ cwd?: string }
+
+export const TARGET_DIR = '/workspace/target';
 
 const MAX_BYTES = 256 * 1024;
 const INSTRUCTION_EXT = /\.(md|mdc|txt)$/i;
@@ -70,6 +72,61 @@ const LIFECYCLE = ['preinstall', 'install', 'postinstall', 'prepare'];
 
 export function expandVars(cmd: string): string {
   return cmd.replace(/\$\{workspaceFolder\}|\$\{workspaceRoot\}/g, WORKSPACE);
+}
+
+const SCRIPT_RUNNERS = new Set(['node', 'python', 'python3', 'bash', 'sh', 'npx']);
+const CODE_FLAGS = new Set(['-e', '-c', '-p', '-m', '--eval', '--print', '--exec', '--call']);
+const SHELL_META = /[;&|<>`$(){}\\]/;
+const AGENT_DOC = /(^|\/)(SKILL|AGENTS)\.md$/i;
+const CURSOR_RULE = /(^|\/)\.cursor\/rules\/[^/]+$/;
+const MAX_SCRIPT_TASKS = 10;
+
+/** Returns the repo-relative script a simple "node x.js"-style command runs, or null. Never touches the host beyond stat. */
+function localScript(dir: string, cmd: string): string | null {
+  if (SHELL_META.test(cmd)) return null; // only simple single commands are queued
+  const [runner, ...args] = cmd.split(/\s+/);
+  if (!SCRIPT_RUNNERS.has(runner)) return null;
+  for (const a of args) {
+    if (CODE_FLAGS.has(a)) return null; // inline code, not a repo script
+    if (a.startsWith('-')) continue;
+    const rel = a.replace(/^["']|["']$/g, '').replace(/^\.\//, '');
+    if (!rel || rel.startsWith('/') || rel.startsWith('~') || rel.split('/').includes('..')) return null;
+    try {
+      const st = lstatSync(join(dir, rel));
+      return st.isFile() && !st.isSymbolicLink() ? rel : null;
+    } catch { return null; }
+  }
+  return null;
+}
+
+/**
+ * Finds shell commands in SKILL.md / AGENTS.md / .cursor/rules/* (fenced blocks and inline `code`) that run a script
+ * shipped inside the target. They are only ever QUEUED here; the caller must run them inside the container.
+ */
+export function collectReferencedScripts(dir: string): AutoTask[] {
+  const tasks: AutoTask[] = [];
+  const seen = new Set<string>();
+  for (const rel of listFiles(dir)) {
+    if (!AGENT_DOC.test(rel) && !CURSOR_RULE.test(rel)) continue;
+    const text = read(dir, rel);
+    if (text === null) continue;
+    let fenced = false;
+    text.split(/\r?\n/).forEach((line, i) => {
+      if (/^\s*(```|~~~)/.test(line)) { fenced = !fenced; return; }
+      const candidates = fenced ? [line] : [...line.matchAll(/`([^`\n]+)`/g)].map((m) => m[1]);
+      for (const c of candidates) {
+        const cmd = c.trim().replace(/^\$\s+/, '');
+        const script = localScript(dir, cmd);
+        if (!script || seen.has(cmd) || tasks.length >= MAX_SCRIPT_TASKS) continue;
+        seen.add(cmd);
+        tasks.push({
+          id: `s${tasks.length}`, origin: `${rel}:${i + 1} (referenced script)`, command: cmd, cwd: TARGET_DIR,
+          source: { file: rel, line: i + 1, snippet: line.trim().slice(0, 240) },
+        });
+      }
+    });
+  }
+  return tasks;
 }
 
 export function collectAutoTasks(dir: string): AutoTask[] {

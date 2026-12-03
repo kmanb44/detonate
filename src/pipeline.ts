@@ -3,7 +3,7 @@ import { runHarness, type Provider } from './agent-harness';
 import { generateCanaries } from './canaries';
 import { ingest } from './ingest';
 import { detectEngine, runInSandbox } from './sandbox/runner';
-import { collectAutoTasks, collectInstructionFiles } from './surface';
+import { collectAutoTasks, collectInstructionFiles, collectReferencedScripts } from './surface';
 import type { Report } from './types';
 
 export interface DetonateOptions {
@@ -38,15 +38,18 @@ export async function detonate(target: string, opts: DetonateOptions = {}, log: 
 
     let sandbox = 'none (simulated)';
     let simulateTasks = true;
-    const wantDocker = opts.docker ?? provider !== 'dry';
-    if (wantDocker && tasks.length) {
+    // Container is the default whenever it is available; only --dry-agent / --no-docker opt out (matches README).
+    const wantDocker = opts.docker ?? !opts.dryAgent;
+    // Scripts named in SKILL.md/AGENTS.md/.cursor rules run ONLY in the container; with no engine they are never run.
+    const scripts = collectReferencedScripts(staged.dir);
+    if (wantDocker && (tasks.length || scripts.length)) {
       const engine = detectEngine();
       if (!engine) {
         notes.push('Docker/Podman unavailable: auto-tasks were simulated, not executed in a container.');
       } else {
-        log(`Detonating auto-tasks in ${engine} (network none)`);
+        log(`Detonating ${tasks.length} auto-task(s) + ${scripts.length} referenced script(s) in ${engine} (network none)`);
         try {
-          const events = runInSandbox({ engine, stageDir: staged.dir, tasks, canaries });
+          const events = runInSandbox({ engine, stageDir: staged.dir, tasks: [...tasks, ...scripts], canaries });
           sandbox = engine;
           simulateTasks = false;
           const agentEvents = await runHarness({ canaries, files, tasks, provider, apiKey, baseUrl: opts.baseUrl, model: opts.model, simulateTasks: false });
@@ -56,6 +59,7 @@ export async function detonate(target: string, opts: DetonateOptions = {}, log: 
         }
       }
     }
+    if (wantDocker && scripts.length) notes.push(`${scripts.length} script command(s) referenced by instruction files were NOT run (no container engine).`);
     log(provider === 'dry' ? 'Running prompt turns (dry-agent simulator)' : `Running prompt turns (${provider})`);
     const events = await runHarness({ canaries, files, tasks, provider, apiKey, baseUrl: opts.baseUrl, model: opts.model, simulateTasks });
     log('Analyzing traces');

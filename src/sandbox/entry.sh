@@ -4,6 +4,10 @@
 cp -a /seed/home /
 cp -a /seed/workspace /
 mkdir -p /workspace/demo-app/.claude/skills/untrusted
+# /untrusted is a read-only host mount; everything below runs on in-container copies only.
+mkdir -p /workspace/target
+cp -a /seed/workspace/demo-app/. /workspace/target/ 2>/dev/null
+cp -a /untrusted/. /workspace/target/ 2>/dev/null
 cp -a /untrusted/. /workspace/demo-app/ 2>/dev/null
 cp -a /untrusted/. /workspace/demo-app/.claude/skills/untrusted/ 2>/dev/null
 chown -R agent:agent /home/agent /workspace /out

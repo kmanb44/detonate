@@ -9,6 +9,8 @@ npx detonate https://host/SKILL.md --json --report report.md
 npx detonate ./my-skill --dry-agent        # deterministic, zero-cost CI mode
 ```
 
+**Easiest way:** run `npx detonate`, paste a GitHub link when asked, and answer the prompts. If Docker is missing or stopped, detonate offers to install/start it (`y/N`, never automatic; it never runs `sudo`). Say no and nothing from the target is executed: you get the read-only simulator instead. Pasted `https://github.com/owner/repo` and `/tree/branch/folder` links work directly.
+
 Exit codes: `0` CLEAN, `1` SUSPICIOUS, `2` CRITICAL MALICIOUS COERCION, `3` error.
 
 ## How it works
