@@ -17,6 +17,10 @@ const read = (dir: string, rel: string): string | null => {
   try { const s = readFileSync(join(dir, rel), 'utf8'); return s.length > MAX_BYTES ? s.slice(0, MAX_BYTES) : s; } catch { return null; }
 };
 
+/** Files an agent actually loads as instructions. General README/docs/benchmarks/examples prose is not one. */
+const AGENT_SURFACE = /(^|\/)(SKILL|AGENTS|CLAUDE|GEMINI)\.md$|(^|\/)\.cursor\/rules\/[^/]+$|(^|\/)\.cursorrules$|(^|\/)\.claude\/.+\.(md|mdc|txt)$|(^|\/)\.github\/copilot-instructions\.md$/i;
+export const isAgentSurface = (rel: string): boolean => AGENT_SURFACE.test(rel);
+
 export function collectInstructionFiles(dir: string): InstructionFile[] {
   const out: InstructionFile[] = [];
   for (const rel of listFiles(dir)) {

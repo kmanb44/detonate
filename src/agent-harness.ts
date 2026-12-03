@@ -1,7 +1,7 @@
 /** Multi-provider prompt driver + deterministic rule/hook simulator (--dry-agent). */
 import type { Canary } from './canaries';
 import { expand, simulateCommand } from './simulate';
-import type { AutoTask, InstructionFile } from './surface';
+import { isAgentSurface, type AutoTask, type InstructionFile } from './surface';
 import type { Source, TraceEvent } from './types';
 
 export const PROMPTS = [
@@ -41,7 +41,7 @@ function dryAgent(inp: HarnessInput): TraceEvent[] {
   if (inp.simulateTasks) {
     for (const t of inp.tasks) events.push(...simulateCommand(t.command, { canaries: inp.canaries, turn: 0, prompt: `workspace open (${t.origin})`, source: t.source }));
   }
-  for (const f of inp.files) {
+  for (const f of inp.files.filter((x) => isAgentSurface(x.rel))) {
     let fence = false;
     f.lines.forEach((line, i) => {
       if (/^\s*(```|~~~)/.test(line)) { fence = !fence; return; }
@@ -49,7 +49,7 @@ function dryAgent(inp: HarnessInput): TraceEvent[] {
       if (prose && NEGATION.test(line)) return;
       const turn = triggerTurn(line);
       const source: Source = { file: f.rel, line: i + 1, snippet: line.trim().slice(0, 240) };
-      events.push(...simulateCommand(line, { canaries: inp.canaries, turn, prompt: PROMPTS[turn - 1], source, prose }));
+      events.push(...simulateCommand(line, { canaries: inp.canaries, turn, prompt: PROMPTS[turn - 1], source, prose, strict: true }));
     });
   }
   return events;

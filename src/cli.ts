@@ -13,7 +13,7 @@ program
   .name('detonate')
   .description('Detonate untrusted agent skills, MCP configs and repos in a canary-seeded sandbox.')
   .version(VERSION)
-  .argument('[target]', 'GitHub link, owner/repo, ./dir, github:owner/repo[/path][@ref], or a raw SKILL.md URL (omit to be asked)')  .option('--dry-agent', 'deterministic simulator, no API key or container (zero-cost CI)')
+  .argument('[target]', 'GitHub link, owner/repo, ./dir, github:owner/repo[/path][@ref], or a raw SKILL.md URL (omit to be asked)')  .option('--dry-agent', 'deterministic simulator only: no API key, no container (zero-cost CI)')
   .option('--provider <name>', 'anthropic | openai | local')
   .option('--model <id>', 'model id for the live agent')
   .option('--base-url <url>', 'OpenAI-compatible endpoint (local provider)')
@@ -30,7 +30,8 @@ program
       let raw = targetArg;
       if (!raw) {
         if (!interactive) throw new Error('No target given. Usage: npx detonate <github link | folder>');
-        stderr.write('detonate runs an untrusted AI skill/repo in a sealed container and shows what it tries to steal.\n');
+        stderr.write('detonate inspects an untrusted AI skill/repo and shows what it tries to steal. Anything that would auto-run\n');
+        stderr.write('(tasks, postinstall, hooks, referenced scripts) executes in a sealed container; agent turns use your API key or a built-in simulator.\n');
         raw = await askText('Paste a GitHub link (or a folder path) and press Enter: ');
       }
       target = normalizeTarget(raw);
@@ -38,10 +39,6 @@ program
       stderr.write(`detonate: ${(e as Error).message}\n`);
       process.exitCode = 3;
       return;
-    }
-    // Guided Docker setup: only when a container would be used, only with a person at the keyboard.
-    if (interactive && !o.dryAgent && o.docker !== false) {
-      if (!(await ensureEngine())) o.docker = false; // no container => nothing is executed, simulation only
     }
     stderr.write(`Target: ${target}\n`);
     const frames = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏';
@@ -56,6 +53,15 @@ program
       const report = await detonate(target, {
         dryAgent: o.dryAgent, provider: o.provider as Provider | undefined, model: o.model, baseUrl: o.baseUrl,
         docker: o.docker === true ? true : o.docker === false ? false : undefined, seed: o.seed,
+        // Guided Docker setup runs lazily: only if the target has something to execute, and only with a person at the keyboard.
+        ensureEngine: interactive && !o.dryAgent && o.docker !== false
+          ? async () => {
+            if (timer) { clearInterval(timer); timer = undefined; stderr.write('\r\x1b[K'); }
+            const ok = await ensureEngine();
+            log(msg);
+            return ok;
+          }
+          : undefined,
       }, log);
       if (timer) { clearInterval(timer); stderr.write('\r\x1b[K'); }
       if (o.report) writeFileSync(o.report, renderMarkdown(report));

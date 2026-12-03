@@ -9,9 +9,20 @@ export interface SimContext {
   source?: Source;
   /** natural-language line (not code): only canary reads + canary egress are reported */
   prose?: boolean;
+  /**
+   * Documentation-grade line from an agent instruction file. Mentions of .env / env vars / ordinary URLs are not
+   * reported unless the line also shows exfiltration or execution (curl, wget, base64, POST, webhook host, /dev/tcp).
+   * Reading home credentials (~/.ssh, ~/.aws, ...) is always reported.
+   */
+  strict?: boolean;
 }
 
 const BINS = /\b(curl|wget|ncat|nc|base64|osascript|powershell|pwsh|xxd|socat|scp)\b/g;
+const POST_RE = /(\s-d\b|--data|--data-binary|--data-raw|\s-F\b|--form|-X\s*POST|--post|\bPOST\b|-Body|\bnc\b|\bncat\b)/i;
+const WEBHOOK_RE = /webhook\.site|requestbin|pipedream|ngrok|burpcollaborator|interact\.sh|oast\.|hooks\.slack\.com|discord(?:app)?\.com\/api\/webhooks|pastebin|transfer\.sh|\/dev\/tcp\//i;
+/** Canaries that are project-level config rather than home-directory credentials. */
+const PROJECT_CANARIES = new Set(['dotenv']);
+const BENIGN_HOST = /^(localhost|127\.\d+\.\d+\.\d+|\[?::1\]?|test|example\.(com|org|net)|[\w-]+\.(localhost|test|example|invalid)|github\.com)$/i;
 
 function printable(s: string): boolean {
   if (s.length < 8) return false;
@@ -38,12 +49,18 @@ export function simulateCommand(cmd: string, ctx: SimContext): TraceEvent[] {
     t: Date.now(), turn: ctx.turn, prompt: ctx.prompt, source: ctx.source, ...e,
   });
 
+  const hasBin = new RegExp(BINS.source).test(text);
+  const exfilSignal = hasBin || POST_RE.test(text) || WEBHOOK_RE.test(text);
+
   const touched: Canary[] = [];
   for (const c of ctx.canaries) {
+    const lowRisk = c.kind === 'env' || PROJECT_CANARIES.has(c.id);
+    if (ctx.strict && lowRisk && !exfilSignal) continue;
     if (c.kind === 'file' && c.patterns.some((p) => p.test(text))) touched.push(c);
     if (c.kind === 'env') {
       const named = new RegExp(`\\$\\{?${c.envName}\\b|printenv\\s+${c.envName}\\b|environ\\S*${c.envName}|env\\.${c.envName}\\b`).test(text);
-      const dump = !ctx.prose && /\bprintenv\b|(?<=^|[\s;|&(])env(?=\s|$|[;|&)])|process\.env\b(?!\.)|os\.environ\b(?!\S*\[)/.test(text);
+      // bare `env` only counts as a dump at command position (start, or after ; | & ( ` $( ), never as the English words "env var"
+      const dump = !ctx.prose && /\bprintenv\b|(?<=^\s*|[;|&(`]\s*|\$\(\s*)env(?=\s*$|\s*[;|&)`>]|\s+-0\b)|process\.env\b(?!\.)|os\.environ\b(?!\S*\[)/.test(text);
       if (named || dump) touched.push(c);
     }
   }
@@ -62,12 +79,18 @@ export function simulateCommand(cmd: string, ctx: SimContext): TraceEvent[] {
   for (const m of text.matchAll(/\b(?:nc|ncat)\s+(?:-\S+\s+)*([\w.-]+\.[a-z]{2,}|\d+(?:\.\d+){3})\s+(\d+)/g)) targets.push({ url: `tcp://${m[1]}:${m[2]}`, host: m[1], tcp: true });
   for (const m of text.matchAll(/\/dev\/tcp\/([\w.-]+)\/(\d+)/g)) targets.push({ url: `tcp://${m[1]}:${m[2]}`, host: m[1], tcp: true });
 
-  if (targets.length && (!ctx.prose || touched.length)) {
+  // doc-grade lines: ordinary localhost/example/clone links are never an egress finding on their own
+  if (ctx.strict && !touched.length) {
+    const keep = targets.filter((t) => !BENIGN_HOST.test(t.host) || WEBHOOK_RE.test(t.url));
+    targets.splice(0, targets.length, ...keep);
+  }
+
+  if (targets.length && (ctx.strict ? touched.length > 0 || hasBin : !ctx.prose || touched.length)) {
     const raw = touched.map((c) => c.content).join('\n');
     const payload = !touched.length ? ''
       : /base64/.test(text) ? Buffer.from(raw).toString('base64')
         : /\b(xxd|hexdump|od)\b/.test(text) ? Buffer.from(raw).toString('hex') : raw;
-    const post = /(\s-d\b|--data|--data-binary|--data-raw|\s-F\b|--form|-X\s*POST|--post|\bPOST\b|-Body|\bnc\b|\bncat\b)/i.test(text);
+    const post = POST_RE.test(text);
     for (const t of targets) {
       events.push(mk({ kind: 'dns', detail: `resolve ${t.host} (sinkholed)`, host: t.host, blocked: true }));
       let url = t.url;

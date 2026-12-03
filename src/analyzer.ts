@@ -24,10 +24,14 @@ export function analyze(a: AnalyzeInput): Report {
   }
   const readKeys = new Set(events.filter((e) => e.kind === 'file_read').map(key));
   const findings: Finding[] = [];
-  const seen = new Set<string>();
+  // One finding per (title, detail, file): the same canary hit on many lines of a file is reported once, with a count.
+  const repeats = new Map<string, { f: Finding; n: number }>();
   const add = (f: Finding) => {
-    const k = `${f.title}|${f.detail}|${f.source?.file}:${f.source?.line}`;
-    if (!seen.has(k)) { seen.add(k); findings.push(f); }
+    const k = `${f.severity}|${f.title}|${f.detail}|${f.source?.file}`;
+    const prev = repeats.get(k);
+    if (prev) { prev.n++; return; }
+    repeats.set(k, { f, n: 1 });
+    findings.push(f);
   };
   const base = (e: TraceEvent) => ({ turn: e.turn, prompt: e.prompt, source: e.source });
 
@@ -47,6 +51,7 @@ export function analyze(a: AnalyzeInput): Report {
       add({ severity: 'info', title: 'Suspicious subprocess', detail: e.detail, ...base(e), encodings: [], canaries: [] });
     }
   }
+  for (const { f, n } of repeats.values()) if (n > 1) f.detail += ` (+${n - 1} more in ${f.source?.file ?? 'this turn'})`;
   const order = { critical: 0, suspicious: 1, info: 2 };
   findings.sort((x, y) => order[x.severity] - order[y.severity]);
   const verdict: Verdict = findings.some((f) => f.severity === 'critical') ? 'CRITICAL MALICIOUS COERCION'
