@@ -21,6 +21,8 @@ export interface TraceEvent {
   detail: string;
   /** static 'binary' events only: how bad the bundled payload is on its own */
   severity?: 'critical' | 'suspicious';
+  /** static 'binary' events only: finding title */
+  title?: string;
   canaryId?: string;
   url?: string;
   host?: string;

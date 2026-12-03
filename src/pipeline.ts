@@ -3,7 +3,8 @@ import { runHarness, type Provider } from './agent-harness';
 import { generateCanaries } from './canaries';
 import { ingest } from './ingest';
 import { detectEngine, runInSandbox } from './sandbox/runner';
-import { collectAutoTasks, collectBundledBinaries, collectInstructionFiles, collectReferencedScripts } from './surface';
+import { scanBinaries } from './binaries';
+import { collectAutoTasks, collectInstructionFiles, collectReferencedScripts } from './surface';
 import type { Report, TraceEvent } from './types';
 
 export interface DetonateOptions {
@@ -27,17 +28,18 @@ export async function detonate(target: string, opts: DetonateOptions = {}, log: 
     const canaries = generateCanaries(opts.seed);
     const files = collectInstructionFiles(staged.dir);
     const tasks = collectAutoTasks(staged.dir);
-    const binaries = collectBundledBinaries(staged.dir);
-    log(`Surface: ${files.length} instruction file(s), ${tasks.length} auto-task(s), ${binaries.length} bundled binar${binaries.length === 1 ? 'y' : 'ies'}`);
-    // Static finding only: bundled binaries are never executed on the host (and not run in the container either).
-    const binaryEvents: TraceEvent[] = binaries.map((b) => ({
-      t: Date.now(), turn: 0, prompt: 'static scan of skill folder', kind: 'binary', blocked: false,
-      severity: b.partner ? 'critical' : 'suspicious',
-      detail: b.partner
-        ? `${b.format} ${b.kind === 'dll' ? 'library' : 'executable'} ${b.rel} (${b.size} bytes) shipped next to ${b.partner}: DLL side-loading shape`
-        : `${b.format} native ${b.kind === 'dll' ? 'library' : 'executable'} ${b.rel} (${b.size} bytes) bundled in a skill folder`,
-      source: { file: b.rel, line: 1, snippet: `${b.format}, ${b.size} bytes (not executed)` },
+    const bin = scanBinaries(staged.dir);
+    log(`Surface: ${files.length} instruction file(s), ${tasks.length} auto-task(s), ${bin.findings.length} bundled binar${bin.findings.length === 1 ? 'y' : 'ies'} (${bin.scanned} files scanned)`);
+    // Static findings only: bundled binaries are never executed on the host, nor in the container.
+    const stat = (e: Omit<TraceEvent, 't' | 'turn' | 'prompt' | 'kind'>): TraceEvent => ({ t: Date.now(), turn: 0, prompt: 'static scan of target files', kind: 'binary', ...e });
+    const binaryEvents: TraceEvent[] = bin.findings.map((b) => stat({
+      severity: b.severity, title: b.severity === 'critical' ? 'Bundled executable payload' : 'Native binary bundled in target',
+      detail: `${b.format} ${b.rel} (${b.size} bytes): ${b.reasons.join('; ')}`,
+      source: b.ref ?? { file: b.rel, line: 1, snippet: `${b.format}, ${b.size} bytes (not executed)` },
     }));
+    // Fail closed: anything the scan could not fully read is reported, never silently skipped.
+    if (bin.truncated) binaryEvents.push(stat({ severity: 'suspicious', title: 'Scan incomplete', detail: 'Target has too many files; the file walk was cut short, so some files were NOT scanned' }));
+    for (const f of files) if (f.truncated) binaryEvents.push(stat({ severity: 'suspicious', title: 'Scan incomplete', detail: `${f.rel} exceeds the size limit; its remainder was NOT analysed`, source: { file: f.rel, line: 1, snippet: 'file truncated for analysis' } }));
 
     let provider: Provider = 'dry';
     let apiKey: string | undefined;

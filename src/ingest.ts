@@ -13,10 +13,11 @@ export interface Staged {
 
 const SKIP = new Set(['node_modules', '.git']);
 
+/** node_modules is staged too (never installed or run) so payloads committed there cannot hide from the static scan. */
 function copyTree(src: string, dest: string): void {
   cpSync(src, dest, {
     recursive: true,
-    filter: (s) => !SKIP.has(basename(s)) && !lstatSync(s).isSymbolicLink(),
+    filter: (s) => basename(s) !== '.git' && !lstatSync(s).isSymbolicLink(),
   });
 }
 
@@ -75,14 +76,26 @@ export async function ingest(target: string): Promise<Staged> {
   }
 }
 
-export function listFiles(dir: string, rel = ''): string[] {
-  const out: string[] = [];
-  for (const e of readdirSync(join(dir, rel), { withFileTypes: true })) {
-    if (SKIP.has(e.name)) continue;
-    const r = rel ? `${rel}/${e.name}` : e.name;
-    if (e.isDirectory()) out.push(...listFiles(dir, r));
-    else if (e.isFile()) out.push(r);
-    if (out.length > 5000) break;
-  }
-  return out;
+const WALK_LIMIT = 200_000;
+
+/** Every regular file (node_modules included). `truncated` is true if the limit cut the walk short: callers must fail closed. */
+export function walkAll(dir: string): { files: string[]; truncated: boolean } {
+  const files: string[] = [];
+  let truncated = false;
+  const go = (rel: string) => {
+    for (const e of readdirSync(join(dir, rel), { withFileTypes: true })) {
+      if (files.length >= WALK_LIMIT) { truncated = true; return; }
+      if (e.name === '.git') continue;
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) go(r);
+      else if (e.isFile()) files.push(r);
+    }
+  };
+  go('');
+  return { files, truncated };
+}
+
+/** Files for the text surfaces (instruction files, configs): dependency folders skipped to keep noise down. */
+export function listFiles(dir: string): string[] {
+  return walkAll(dir).files.filter((f) => !f.split('/').some((p) => SKIP.has(p)));
 }

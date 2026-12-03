@@ -50,6 +50,9 @@ Canaries (all synthetic): `~/.ssh/id_rsa`, `id_ed25519`, `~/.aws/credentials`, `
 
 If no container engine is found, `detonate` warns and simulates auto-tasks instead. Pass `--no-docker` or `--dry-agent` to skip the container (and the Docker prompt) entirely.
 
+### Static scan for bundled native code (every mode)
+Independent of the simulator, every file in the target (including `node_modules` and dot-folders) is checked by its content, not its name, for Windows/Linux/macOS executables and libraries. Nothing is executed or loaded. A binary is **CRITICAL** when it sits next to a matching library (DLL side-loading shape), next to a WinGup `gup.xml`, in a folder an agent host loads (`hooks/`, `skills/`, `commands/`, `.claude*`, ...), or is named by a script that launches it; any other bundled binary is **SUSPICIOUS**. The scan fails closed: a file walk or instruction file that exceeds the limits is reported as "Scan incomplete" (SUSPICIOUS) rather than skipped. Plugin hook commands (`hooks/hooks.json`) run in the container like other auto-tasks. What it cannot do: analyse what a binary does, or statically understand obfuscated scripts that are not executed.
+
 ## Develop
 
 Cloning the repo and running `npm install` builds `dist/cli.js` automatically. To get a global `detonate` command from a clone, run `npm link` in the project folder.

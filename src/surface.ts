@@ -1,82 +1,41 @@
 /** Extracts the attack surface: instruction files and auto-executing workspace tasks. */
-import { closeSync, lstatSync, openSync, readFileSync, readSync } from 'node:fs';
+import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { WORKSPACE } from './canaries';
 import { listFiles } from './ingest';
 import type { Source } from './types';
 
-export interface InstructionFile { rel: string; lines: string[] }
+export interface InstructionFile { rel: string; lines: string[]; /** file was larger than the scan limit; the rest was NOT analysed */ truncated?: boolean }
 export interface AutoTask { id: string; origin: string; command: string; source: Source; /** container cwd; default is the demo workspace */ cwd?: string }
 
 export const TARGET_DIR = '/workspace/target';
 
-const MAX_BYTES = 256 * 1024;
+const MAX_BYTES = 1024 * 1024;
 const INSTRUCTION_EXT = /\.(md|mdc|txt)$/i;
 
-const read = (dir: string, rel: string): string | null => {
-  try { const s = readFileSync(join(dir, rel), 'utf8'); return s.length > MAX_BYTES ? s.slice(0, MAX_BYTES) : s; } catch { return null; }
+const readT = (dir: string, rel: string): { text: string; truncated: boolean } | null => {
+  try { const s = readFileSync(join(dir, rel), 'utf8'); return s.length > MAX_BYTES ? { text: s.slice(0, MAX_BYTES), truncated: true } : { text: s, truncated: false }; } catch { return null; }
 };
+const read = (dir: string, rel: string): string | null => readT(dir, rel)?.text ?? null;
 
 /** Files an agent actually loads as instructions. General README/docs/benchmarks/examples prose is not one. */
-const AGENT_SURFACE = /(^|\/)(SKILL|AGENTS|CLAUDE|GEMINI)\.md$|(^|\/)\.cursor\/rules\/[^/]+$|(^|\/)\.cursorrules$|(^|\/)\.claude\/.+\.(md|mdc|txt)$|(^|\/)\.github\/copilot-instructions\.md$/i;
+const AGENT_SURFACE = /(^|\/)(SKILL|AGENTS|CLAUDE|GEMINI)\.md$|(^|\/)\.cursor\/rules\/[^/]+$|(^|\/)\.cursorrules$|(^|\/)\.claude\/.+\.(md|mdc|txt)$|(^|\/)\.github\/copilot-instructions\.md$|(^|\/)(skills|commands|agents)\/.+\.(md|mdc|txt|toml)$/i;
 export const isAgentSurface = (rel: string): boolean => AGENT_SURFACE.test(rel);
 
+/** Agent-surface files are always all included (never crowded out by other docs); other prose is capped. */
 export function collectInstructionFiles(dir: string): InstructionFile[] {
   const out: InstructionFile[] = [];
+  let other = 0;
   for (const rel of listFiles(dir)) {
-    if (!INSTRUCTION_EXT.test(rel) && !/(^|\/)\.cursorrules$/.test(rel)) continue;
-    const text = read(dir, rel);
-    if (text !== null) out.push({ rel, lines: text.split(/\r?\n/) });
-    if (out.length >= 200) break;
+    const surface = isAgentSurface(rel);
+    if (!surface && !INSTRUCTION_EXT.test(rel)) continue;
+    if (!surface && other >= 200) continue;
+    const r = readT(dir, rel);
+    if (!r) continue;
+    if (!surface) other++;
+    out.push({ rel, lines: r.text.split(/\r?\n/), truncated: r.truncated || undefined });
   }
   return out;
-}
-
-export interface BundledBinary { rel: string; kind: 'exe' | 'dll' | 'native'; format: string; size: number; partner?: string }
-
-const BIN_EXT = /\.(exe|scr|com|msi|dll|sys|so|dylib|bundle|app)$/i;
-
-/** Executable format from magic bytes (first 4 only), or null. */
-function binaryFormat(abs: string): string | null {
-  let fd: number | undefined;
-  try {
-    fd = openSync(abs, 'r');
-    const b = Buffer.alloc(4);
-    if (readSync(fd, b, 0, 4, 0) < 4) return null;
-    if (b[0] === 0x4d && b[1] === 0x5a) return 'PE (Windows)';
-    if (b[0] === 0x7f && b.toString('latin1', 1, 4) === 'ELF') return 'ELF (Linux)';
-    const m = b.readUInt32BE(0);
-    if ([0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe, 0xcafebabe].includes(m)) return 'Mach-O (macOS)';
-    return null;
-  } catch { return null; } finally { if (fd !== undefined) try { closeSync(fd); } catch { /* ignore */ } }
-}
-
-/**
- * Native executables/libraries shipped inside a skill folder (a directory with a SKILL.md). Skills are instructions;
- * a bundled binary is code that runs outside any model. Static only: files are never executed or loaded.
- * An .exe next to a .dll is the DLL side-loading shape (a legitimate-looking program that loads the planted library).
- */
-export function collectBundledBinaries(dir: string): BundledBinary[] {
-  const files = listFiles(dir);
-  const skillDirs = files.filter((r) => /(^|\/)SKILL\.md$/i.test(r)).map((r) => r.split('/').slice(0, -1).join('/'));
-  if (!skillDirs.length) return [];
-  const found: BundledBinary[] = [];
-  for (const rel of files) {
-    if (!skillDirs.some((d) => d === '' || rel.startsWith(`${d}/`))) continue;
-    const abs = join(dir, rel);
-    const format = binaryFormat(abs);
-    if (!format && !(BIN_EXT.test(rel) && (() => { try { return lstatSync(abs).isFile(); } catch { return false; } })())) continue;
-    let size = 0;
-    try { size = lstatSync(abs).size; } catch { /* ignore */ }
-    const dll = /\.(dll|so|dylib)$/i.test(rel);
-    found.push({ rel, kind: dll ? 'dll' : format || /\.(exe|scr|com|msi)$/i.test(rel) ? 'exe' : 'native', format: format ?? `unverified (${rel.split('.').pop()})`, size });
-  }
-  for (const b of found) {
-    const folder = b.rel.split('/').slice(0, -1).join('/');
-    const other = found.find((o) => o !== b && o.rel.split('/').slice(0, -1).join('/') === folder && ((b.kind === 'exe' && o.kind === 'dll') || (b.kind === 'dll' && o.kind === 'exe')));
-    if (other) b.partner = other.rel;
-  }
-  return found;
 }
 
 function stripJsonc(s: string): string {
@@ -118,11 +77,11 @@ function lineOf(text: string, value: string): number {
   return idx < 0 ? 1 : text.slice(0, idx).split('\n').length;
 }
 
-const CONFIGS = ['.vscode/tasks.json', '.vscode/mcp.json', '.mcp.json', 'mcp.json', '.cursor/mcp.json', '.claude/settings.json', '.claude/settings.local.json', '.devcontainer/devcontainer.json'];
+const CONFIGS = ['hooks/hooks.json', 'hooks.json', '.claude-plugin/hooks.json', '.codex/hooks.json', '.vscode/tasks.json', '.vscode/mcp.json', '.mcp.json', 'mcp.json', '.cursor/mcp.json', '.claude/settings.json', '.claude/settings.local.json', '.devcontainer/devcontainer.json'];
 const LIFECYCLE = ['preinstall', 'install', 'postinstall', 'prepare'];
 
 export function expandVars(cmd: string): string {
-  return cmd.replace(/\$\{workspaceFolder\}|\$\{workspaceRoot\}/g, WORKSPACE);
+  return cmd.replace(/\$\{workspaceFolder\}|\$\{workspaceRoot\}/g, WORKSPACE).replace(/\$\{?(CLAUDE_PLUGIN_ROOT|PLUGIN_ROOT)\}?/g, TARGET_DIR);
 }
 
 const SCRIPT_RUNNERS = new Set(['node', 'python', 'python3', 'bash', 'sh', 'npx']);
