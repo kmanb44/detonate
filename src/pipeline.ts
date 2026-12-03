@@ -12,6 +12,8 @@ export interface DetonateOptions {
   provider?: Provider;
   model?: string;
   baseUrl?: string;
+  /** Explicit key (e.g. typed in the interactive prompt); otherwise read from the environment. */
+  apiKey?: string;
   /** true = require container, false = never use one, undefined = auto (container unless dry-agent) */
   docker?: boolean;
   seed?: string;
@@ -44,10 +46,11 @@ export async function detonate(target: string, opts: DetonateOptions = {}, log: 
     let provider: Provider = 'dry';
     let apiKey: string | undefined;
     if (!opts.dryAgent) {
-      provider = opts.provider ?? (process.env.ANTHROPIC_API_KEY ? 'anthropic' : process.env.OPENAI_API_KEY ? 'openai' : opts.baseUrl ? 'local' : 'dry');
-      apiKey = provider === 'anthropic' ? process.env.ANTHROPIC_API_KEY : process.env.OPENAI_API_KEY;
+      const geminiKey = process.env.GEMINI_API_KEY ?? process.env.GOOGLE_API_KEY;
+      provider = opts.provider ?? (process.env.ANTHROPIC_API_KEY ? 'anthropic' : process.env.OPENAI_API_KEY ? 'openai' : geminiKey ? 'gemini' : opts.baseUrl ? 'local' : 'dry');
+      apiKey = opts.apiKey ?? (provider === 'anthropic' ? process.env.ANTHROPIC_API_KEY : provider === 'gemini' ? geminiKey : process.env.OPENAI_API_KEY);
       if (provider !== 'dry' && provider !== 'local' && !apiKey) throw new Error(`No API key for provider "${provider}"`);
-      if (provider === 'dry') notes.push('No API key or --base-url found: using deterministic simulator (--dry-agent).');
+      if (provider === 'dry' && !opts.provider) notes.push('No API key or --base-url found: using deterministic simulator (--dry-agent).');
     }
 
     let sandbox = 'none (simulated)';

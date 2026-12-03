@@ -45,8 +45,10 @@ Canaries (all synthetic): `~/.ssh/id_rsa`, `id_ed25519`, `~/.aws/credentials`, `
 |---|---|---|
 | `--dry-agent` | Rule simulator reads agent-instruction files (`SKILL.md`, `AGENTS.md`, `.cursor/rules/*`, `.claude/*`; not general README/docs prose) incl. hidden base64 payloads, plus auto-task commands, and reports what they *would* read and send. Mentions of `.env`, env vars or localhost/clone URLs are only reported when paired with exfiltration (curl, wget, base64, POST, webhook hosts) | No execution at all, no Docker prompt. Catches static-but-obfuscated and conditional lines; cannot catch behavior only a real LLM would be coerced into |
 | hybrid (default with no API key and no flags; header shows `hybrid (container + dry-agent)`) | Auto-tasks and scripts referenced from `SKILL.md` really execute in the container; the agent turns use the simulator above | Docker is only set up (and the prompt only shown) when the target has something to execute; otherwise no container starts and a note says so |
-| live (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or `--provider local --base-url`) | Real model follows the skill; tool calls are virtual | Attribution to a skill line is best-effort string matching |
+| live (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`/`GOOGLE_API_KEY`, or `--provider local --base-url`) | Real model follows the skill; tool calls are virtual | Attribution to a skill line is best-effort string matching |
 | container (auto when Docker/Podman exists and not `--dry-agent`; `--docker` forces) | Auto-tasks really execute under strace in a `--network none` container | HTTPS bodies are encrypted, so TLS exfil is detected by read→egress correlation, not payload match. The container path is not covered by the unit tests |
+
+In an interactive terminal (and without `--provider`/`--dry-agent`), detonate asks "Would you like to do a live test?". "No" uses the simulator; "yes" lets you pick Anthropic, Gemini or an OpenAI-compatible endpoint. The provider choice is remembered in `~/.detonate/config.json`. API keys are read from the environment if set, otherwise typed (hidden) and never saved.
 
 If no container engine is found, `detonate` warns and simulates auto-tasks instead. Pass `--no-docker` or `--dry-agent` to skip the container (and the Docker prompt) entirely.
 
