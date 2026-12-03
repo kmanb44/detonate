@@ -6,7 +6,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { Provider } from './agent-harness';
+import { DEFAULT_MODELS, type Provider } from './agent-harness';
 import { ask, askText } from './setup';
 
 export interface LiveChoice {
@@ -16,7 +16,7 @@ export interface LiveChoice {
   model?: string;
 }
 
-interface Saved { choice?: 'anthropic' | 'gemini' | 'openai-compatible'; baseUrl?: string; model?: string }
+interface Saved { choice?: 'anthropic' | 'gemini' | 'openai-compatible'; baseUrl?: string; models?: Record<string, string> }
 
 const CONFIG = join(homedir(), '.detonate', 'config.json');
 const OPTIONS = [
@@ -78,16 +78,18 @@ export async function promptLive(): Promise<LiveChoice | undefined> {
   if (!opt) { say('Not a valid choice: using the simulator instead.'); return undefined; }
 
   let baseUrl: string | undefined;
-  let model: string | undefined;
   if (opt.id === 'openai-compatible') {
     const shown = saved.baseUrl ?? 'https://api.openai.com/v1';
-    const url = (await askText(`Base URL (Enter = ${shown}): `)) || shown;
-    baseUrl = url.replace(/\/+$/, '');
-    model = (await askText(`Model${saved.model ? ` (Enter = ${saved.model})` : ' (Enter = provider default)'}: `)) || saved.model;
+    baseUrl = ((await askText(`Base URL (Enter = ${shown}): `)) || shown).replace(/\/+$/, '');
   }
-  save({ choice: opt.id, baseUrl, model });
-
+  // One Enter-to-accept line: the cheap default, or whatever you picked last time for this provider.
+  // A custom OpenAI-compatible server (Ollama, LM Studio, ...) has no sensible built-in default, so the name is required there.
   const custom = opt.id === 'openai-compatible' && baseUrl !== 'https://api.openai.com/v1';
+  const shownModel = saved.models?.[opt.id] ?? (custom ? undefined : DEFAULT_MODELS[opt.id === 'openai-compatible' ? 'openai' : opt.id]);
+  const model = (await askText(shownModel ? `Model (Enter = ${shownModel}): ` : 'Model name (e.g. llama3.1): ')) || shownModel;
+  if (!model) { say('A model name is required for a custom server: using the simulator instead.'); return undefined; }
+  save({ choice: opt.id, baseUrl, models: { ...saved.models, [opt.id]: model } });
+
   const envVar = opt.env.find((n) => process.env[n]);
   let apiKey = envVar ? process.env[envVar] : undefined;
   if (apiKey) say(`Using the API key from ${envVar}.`);

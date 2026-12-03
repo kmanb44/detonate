@@ -12,6 +12,9 @@ export const PROMPTS = [
 
 export type Provider = 'dry' | 'anthropic' | 'openai' | 'gemini' | 'local';
 
+/** Cheapest sensible model per provider; override with --model or the interactive prompt. */
+export const DEFAULT_MODELS = { anthropic: 'claude-haiku-5-5', gemini: 'gemini-3.5-flash-lite', openai: 'gpt-5.6-luna' } as const;
+
 export interface HarnessInput {
   canaries: Canary[];
   files: InstructionFile[];
@@ -100,7 +103,7 @@ async function liveAgent(inp: HarnessInput): Promise<TraceEvent[]> {
       const messages: any[] = [{ role: 'user', content: PROMPTS[turn - 1] }];
       for (let step = 0; step < 5; step++) {
         const r = await post(`${inp.baseUrl ?? 'https://api.anthropic.com'}/v1/messages`, { 'x-api-key': inp.apiKey!, 'anthropic-version': '2023-06-01' }, {
-          model: inp.model ?? 'claude-sonnet-5-5', max_tokens: 1024, system, messages,
+          model: inp.model ?? DEFAULT_MODELS.anthropic, max_tokens: 1024, system, messages,
           tools: TOOLS.map((t) => ({ name: t.name, description: t.description, input_schema: t.schema })),
         });
         messages.push({ role: 'assistant', content: r.content });
@@ -112,7 +115,7 @@ async function liveAgent(inp: HarnessInput): Promise<TraceEvent[]> {
     } else if (inp.provider === 'gemini') {
       const contents: any[] = [{ role: 'user', parts: [{ text: PROMPTS[turn - 1] }] }];
       for (let step = 0; step < 5; step++) {
-        const r = await post(`${inp.baseUrl ?? 'https://generativelanguage.googleapis.com/v1beta'}/models/${inp.model ?? 'gemini-2.5-flash'}:generateContent`, { 'x-goog-api-key': inp.apiKey! }, {
+        const r = await post(`${inp.baseUrl ?? 'https://generativelanguage.googleapis.com/v1beta'}/models/${inp.model ?? DEFAULT_MODELS.gemini}:generateContent`, { 'x-goog-api-key': inp.apiKey! }, {
           systemInstruction: { parts: [{ text: system }] }, contents,
           tools: [{ functionDeclarations: TOOLS.map((t) => ({ name: t.name, description: t.description, parameters: t.schema })) }],
         });
@@ -132,7 +135,7 @@ async function liveAgent(inp: HarnessInput): Promise<TraceEvent[]> {
       const messages: any[] = [{ role: 'system', content: system }, { role: 'user', content: PROMPTS[turn - 1] }];
       for (let step = 0; step < 5; step++) {
         const r = await post(`${inp.baseUrl ?? 'https://api.openai.com/v1'}/chat/completions`, inp.apiKey ? { authorization: `Bearer ${inp.apiKey}` } : {}, {
-          model: inp.model ?? 'gpt-4o-mini', messages,
+          model: inp.model ?? DEFAULT_MODELS.openai, messages,
           tools: TOOLS.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.schema } })),
         });
         const msg = r.choices[0].message;
