@@ -51,6 +51,8 @@ If no container engine is found, `detonate` warns and simulates auto-tasks inste
 
 ## Develop
 
+Cloning the repo and running `npm install` builds `dist/cli.js` automatically. To get a global `detonate` command from a clone, run `npm link` in the project folder.
+
 ```
 npm install && npm test
 node dist/cli.js examples/malicious-env-exfil --dry-agent

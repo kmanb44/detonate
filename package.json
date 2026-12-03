@@ -19,6 +19,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json && node scripts/copy-assets.mjs",
+    "prepare": "npm run build",
     "test": "npm run build && tsc --noEmit -p test/tsconfig.json && vitest run"
   },
   "keywords": [
