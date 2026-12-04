@@ -1,0 +1,61 @@
+# TrojanPony corpus: repos reported to carry (or lure for) the kit. Source: research reports 01/02, checked via the GitHub API on 2026-12-04.
+# WARNING: these contain real malware. Scan them with detonate (it clones with hooks disabled and never executes anything).
+# Never open, run or install anything from them on a machine you care about. Repos can be deleted at any time.
+#
+# Format: owner/repo | lure | where the kit sits | status
+
+## A. Live, kit in the git tree, opened and confirmed (these are the 10 in test/corpus.test.ts; detonate flags all 10 as CRITICAL)
+CraterMinisterPlot26/andrej-karpathy-skills | andrej-karpathy-skills | repo root (fastsetup.exe), build 3 | live
+materialwhalespot/agents-council | agents-council | skills/agent-council/scripts/ (council-worker.exe), build 4 | live
+RoadSquidRuin/openclaude-improved | openclaude-improved | bin/ (vibecodecalc.exe), build 5 | live
+networkroutereactor/ponytail-improved | ponytail-improved | skills/ponytail/ (vibecodecalc.exe), build 7 | live
+MetalPostmanPavilion/ponytail-improved | ponytail-improved | skills/ponytail/, build 7 duplicate | live
+ThresholdShapeDive/FlashKDA | FlashKDA | csrc/smxx/ (vibecodecalc.exe), build 8 | live
+FrankyForlon/ponytail-improved | ponytail-improved | skills/ponytail/, builds 9/10 (816,128 B DLL) | live
+JellyfishGraph/ratchet | ratchet | hooks/ (ratchetui.exe), build 12 | live
+EngYaman/ponytail-improved | ponytail-improved | skills/ponytail/, build 13 (797,696 B DLL, v4.8.4) | live
+Maroonmacdiscover/humanizer-cli | humanizer-cli | sources/ (humanizer.exe), build 14 | live
+
+## B. Live, November lures (kit is a release asset or a stub, not a DLL in the tree)
+RapidSailorFreeze/studsmith | AI-app lure | release zips only (tree is clean; detonate reports CLEAN: known gap) | live
+ToneStokerInflate84/PromptReel | PromptReel stub | Loader.zip in the tree; README names promptreel.xo.je (detonate flags the README) | live
+silverdugongenhance/PromptReel | PromptReel fake | exe in releases; README names promptreel.xo.je (detonate flags the README) | live
+
+## C. Reported but not confirmed (seen in API listings, never tree-walked)
+holeibisproduce/openclaude-improved | likely build 5 again | unverified
+FinalCuckooCupola/openclaude-improved | likely build 5 again | unverified
+MonitorPropagate/openclaude-improved | likely build 5 again | unverified
+TopazPeasantValve/openclaude-improved | likely build 5 again | unverified
+sparowjake-troll/openclaude-improved | likely build 5 again | unverified
+pridetoucanmesh/agents-council | build 4 copy | unverified
+Shamdon/FlashKDA | possible FlashKDA fork | unverified
+yakumo96/FlashKDA | possible FlashKDA fork | unverified
+Akagi201/learning-cmake | VICTIM, not malicious: legitimate repo hijacked via stolen access (3.3k stars); attacker commits were force-pushed out on 28 Nov | live but cleaned; cite StepSecurity commit SHAs, not the branch tip
+longcipher/pb-spec | VICTIM, not malicious: legitimate org repo hijacked; default branch still ends on an attacker commit per StepSecurity | partially live
+
+## D. Gone (404 as of 2026-12-04, do not expect to scan)
+0xwilliamortiz/ponytail-improved | parent of the fork farm | account deleted
+0xwilliamortiz/ratchet | parent | account deleted
+0xwilliamortiz/agents-council | parent | account deleted
+0xwilliamortiz/humanizer-cli | parent | account deleted
+0xwilliamortiz/andrej-karpathy-skills | parent | account deleted
+0xwilliamortiz/openclaude-improved | parent | account deleted
+0xwilliamortiz/FlashKDA | parent | account deleted
+highchefpartition/rightform | November AI-app lure | 404
+harperjohnsai/detections | independent census of ~500 forks (index of all fork names) | 404, no Wayback snapshot
+WolfyOnClouds/leonida | the real GTA VI port (DMCA'd 2026-12-03); the fake port that carries the kit is still unnamed | blocked
+
+## E. Named in the reports with no known repo
+yoinks (forks disini/yoinks, itsharex/yoinks predate the kit upload: no kit-carrying example exists)
+taste-skill / taste-skills (skills.sh listings only, no forks)
+claude-code-skills (named by AIR, no per-build data)
+GTA VI "PC port" lure (leonida.exe), repo unnamed
+longcipher org (11 repos hijacked on 17 Nov, names unpublished except pb-spec)
+
+## Original, clean projects the campaign copied (for the clean corpus)
+DietrichGebert/ponytail
+blader/humanizer
+team-attention/agent-council
+Gitlawb/openclaude
+MoonshotAI/FlashKDA
+forrestchang/andrej-karpathy-skills
