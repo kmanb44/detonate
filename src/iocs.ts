@@ -28,8 +28,13 @@ export const DECOY_SHA256: Record<string, string> = {
   '92717951aae89e960b142cef3d273f104051896a3d527a78ca4a88c22b5216a5': 'the gup.xml shipped with the campaign decoy',
 };
 
-/** Facts about the fake libcurl.dll: 56 exports (all curl_*); padded builds are 8-16 MB, summer builds ~0.8 MB. */
-export const FAKE_CURL_EXPORTS = 56;
+/**
+ * The fake libcurl.dll exports only a subset of curl_* names (4, 19 and 34 names in the nine real summer builds we
+ * opened; vendors report 56 for a later build). Every build includes the four calls GUP makes. A genuine libcurl
+ * exports far more. Padded builds are 8-16 MB, summer builds ~0.8 MB.
+ */
+export const GUP_CURL_CALLS = ['curl_easy_init', 'curl_easy_setopt', 'curl_easy_perform', 'curl_easy_cleanup'];
+export const STUB_MAX_EXPORTS = 60;
 export const FAKE_CURL_SIZE_BANDS: [number, number][] = [[795_000, 820_000], [8_000_000, 17_000_000]];
 
 interface Rule { id: string; re: RegExp; strong: boolean; why: string; only?: RegExp }

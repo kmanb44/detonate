@@ -1,0 +1,24 @@
+/**
+ * False-positive check: well-known clean repos must not trigger the native-code / TrojanPony checks as CRITICAL.
+ * Opt-in (needs network): $env:DETONATE_CORPUS = '1'; npx vitest run test/clean-corpus.test.ts
+ * Only findings from the static native-code and indicator scans are asserted; the instruction-file rule engine has
+ * its own known false positives (see ROADMAP.md) and is reported but not asserted here.
+ */
+import { describe, expect, it } from 'vitest';
+import { detonate } from '../src/pipeline';
+
+/** Includes the legitimate original of a trojanised lure (ponytail) and repos that legitimately ship curl/Notepad++ code. */
+const CLEAN = [
+  'DietrichGebert/ponytail', 'anthropics/skills', 'anthropics/claude-code', 'modelcontextprotocol/servers',
+  'obra/superpowers', 'curl/curl', 'notepad-plus-plus/wingup', 'notepad-plus-plus/notepad-plus-plus',
+];
+const STATIC_TITLES = /^(Bundled executable payload|Known TrojanPony indicator|Defense-evasion)/;
+
+describe.skipIf(!process.env.DETONATE_CORPUS)('clean corpus: no static TrojanPony false positives', () => {
+  it.each(CLEAN)('%s', async (repo) => {
+    let r;
+    try { r = await detonate(`github:${repo}`, { docker: false }); } catch (e) { console.log(`${repo}: unavailable (${(e as Error).message.split('\n')[0]})`); return; }
+    const bad = r.findings.filter((f) => f.severity === 'critical' && STATIC_TITLES.test(f.title));
+    expect(bad.map((f) => `${f.title}: ${f.detail}`)).toEqual([]);
+  }, 300_000);
+});

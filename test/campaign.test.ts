@@ -46,7 +46,9 @@ function makePe(o: { exports?: string[]; originalFilename?: string; dll?: boolea
   }
   return o.padTo ? Buffer.concat([img, Buffer.alloc(o.padTo - img.length)]) : img;
 }
-const curlNames = (n: number) => Array.from({ length: n }, (_, i) => `curl_fn_${i}`);
+const GUP4 = ['curl_easy_init', 'curl_easy_setopt', 'curl_easy_perform', 'curl_easy_cleanup'];
+/** n curl_* exports; with gup=true the four calls GUP makes are among them (as in every real build we opened). */
+const curlNames = (n: number, gup = true) => [...(gup ? GUP4 : []), ...Array.from({ length: n - (gup ? 4 : 0) }, (_, i) => `curl_fn_${i}`)];
 
 async function withDir(files: Record<string, string | Buffer>, fn: (dir: string) => Promise<void>) {
   const dir = mkdtempSync(join(tmpdir(), 'detonate-c-'));
@@ -60,7 +62,7 @@ describe('PE parser', () => {
   it('reads exports and OriginalFilename from a synthetic image', () => withDir({ 'a.bin': makePe({ exports: curlNames(56), originalFilename: 'GUP.exe', dll: true }) }, async (d) => {
     const pe = parsePe(join(d, 'a.bin'))!;
     expect(pe.exports).toHaveLength(56);
-    expect(pe.exports[0]).toBe('curl_fn_0');
+    expect(pe.exports[0]).toBe('curl_easy_init');
     expect(pe.originalFilename).toBe('GUP.exe');
     expect(pe.isDll).toBe(true);
   }));
@@ -77,13 +79,15 @@ describe('TrojanPony static fingerprints', () => {
     async (d) => expect((await detonate(d, opts)).verdict).toBe(CRIT)));
   it('does not call an unrelated exe critical just for having a version resource', () => withDir({ 'tools/thing.exe': makePe({ originalFilename: 'thing.exe' }) },
     async (d) => expect((await detonate(d, opts)).verdict).toBe('SUSPICIOUS')));
-  it('flags a DLL with exactly 56 curl_* exports under any name', () => withDir({ 'x/helper.dll': makePe({ exports: curlNames(56), dll: true }) }, async (d) => {
+  it.each([4, 19, 34, 56])('flags a curl-named DLL that exports only %i curl_* functions (incl. the four GUP calls)', (n) => withDir({ 'x/libcurl-x64.dll': makePe({ exports: curlNames(n), dll: true }) }, async (d) => {
     const r = await detonate(d, opts);
     expect(r.verdict).toBe(CRIT);
-    expect(r.findings.some((f) => f.detail.includes('56 curl_* functions'))).toBe(true);
+    expect(r.findings.some((f) => f.detail.includes(`exports only ${n} curl_* functions`))).toBe(true);
   }));
-  it('does not treat a DLL with a different curl export count as the fingerprint', () => withDir({ 'x/helper.dll': makePe({ exports: curlNames(30), dll: true }) },
-    async (d) => expect((await detonate(d, opts)).verdict).toBe('SUSPICIOUS')));
+  it('does not treat a DLL with a genuine-sized curl export list, or without the GUP calls, as the stub', async () => {
+    await withDir({ 'x/curlwrap.dll': makePe({ exports: curlNames(120), dll: true }) }, async (d) => expect((await detonate(d, opts)).verdict).toBe('SUSPICIOUS'));
+    await withDir({ 'x/curlwrap.dll': makePe({ exports: curlNames(20, false), dll: true }) }, async (d) => expect((await detonate(d, opts)).verdict).toBe('SUSPICIOUS'));
+  });
   it('flags a padded (~9.8 MB) libcurl.dll without loading it all', () => withDir({ 'libcurl.dll': makePe({ exports: curlNames(56), dll: true, padTo: 9_760_296 }) }, async (d) => {
     const r = await detonate(d, opts);
     expect(r.verdict).toBe(CRIT);

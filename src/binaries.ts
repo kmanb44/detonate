@@ -5,7 +5,7 @@
 import { closeSync, lstatSync, openSync, readFileSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { walkAll } from './ingest';
-import { DECOY_SHA256, FAKE_CURL_EXPORTS, FAKE_CURL_SIZE_BANDS, MALICIOUS_SHA256, scanBinaryStrings } from './iocs';
+import { DECOY_SHA256, FAKE_CURL_SIZE_BANDS, GUP_CURL_CALLS, STUB_MAX_EXPORTS, MALICIOUS_SHA256, scanBinaryStrings } from './iocs';
 import { parsePe, sha256File } from './pe';
 
 export interface BinaryFinding {
@@ -19,7 +19,8 @@ export interface BinaryFinding {
 }
 export interface BinaryScan { findings: BinaryFinding[]; scanned: number; truncated: boolean }
 
-const EXEC_EXT = /\.(exe|scr|com|msi|dll|sys|cpl|pif|ocx|drv|so|dylib|bundle|node|lnk|hta|jar)$/i;
+// ".com" is not listed: it is the VMS/DCL script extension in curl and other repos, and no real PE hides behind it (content is checked via magic bytes).
+const EXEC_EXT = /\.(exe|scr|msi|dll|sys|cpl|pif|ocx|drv|so|dylib|bundle|node|lnk|hta|jar)$/i;
 const ARCHIVE_EXT = /\.(zip|7z|rar|cab|iso|tar|tgz|gz|xz|bz2|whl)$/i;
 const SIDELOAD_NAMES = /^(libcurl|version|winhttp|wininet|dbghelp|dbgcore|cryptsp|wtsapi32|userenv|msimg32|winmm|dwmapi|uxtheme|libeay32|ssleay32|zlib1|libssl-\d+|libcrypto-\d+)\.dll$/i;
 /** Directories whose contents an agent host loads or runs automatically. */
@@ -100,7 +101,8 @@ export function scanBinaries(dir: string): BinaryScan {
     if (isDll && SIDELOAD_NAMES.test(baseOf(h.rel)) && h.format.startsWith('PE')) reasons.push(`${baseOf(h.rel)} is a commonly hijacked system/library DLL name`);
     const gup = [...baseOfFiles(files, dirOf(h.rel))].find((f) => f.toLowerCase() === 'gup.xml');
     if (gup) reasons.push('WinGup updater config (gup.xml) in the same folder (the pattern used to launch a side-loaded DLL)');
-    if (ACTIVE_DIR.test(h.rel)) reasons.push('inside a folder the agent host loads or runs automatically');
+    // an archive in a skills folder is common (templates, assets); it is only critical when a script or config names it
+    if (h.native && ACTIVE_DIR.test(h.rel)) reasons.push('inside a folder the agent host loads or runs automatically');
     const ref = refs.get(h.rel);
     if (ref) reasons.push(`named by ${ref.file}:${ref.line}, which launches or references it`);
     // Fingerprints of the TrojanPony kit (see iocs.ts). These look inside the file but never execute or load it.
@@ -113,8 +115,9 @@ export function scanBinaries(dir: string): BinaryScan {
         if (base !== 'gup.exe') reasons.push(`its version info says it is the Notepad++ updater (GUP.exe) but it is named ${baseOf(h.rel)}: a renamed decoy`);
         else soft.push('is the Notepad++ updater (GUP.exe); a skill or repo has no reason to bundle it');
       }
-      if (pe && pe.exports.length === FAKE_CURL_EXPORTS && pe.exports.every((n) => n.startsWith('curl_'))) {
-        reasons.push(`exports exactly ${FAKE_CURL_EXPORTS} curl_* functions, the fingerprint of the TrojanPony fake libcurl.dll`);
+      if (pe && /curl/i.test(base) && pe.exports.length > 0 && pe.exports.length < STUB_MAX_EXPORTS
+        && pe.exports.every((n) => n.startsWith('curl_')) && GUP_CURL_CALLS.every((c) => pe.exports.includes(c))) {
+        reasons.push(`exports only ${pe.exports.length} curl_* functions (the four that GUP calls plus a few more), far fewer than a genuine libcurl: the TrojanPony fake libcurl.dll pattern`);
       }
       if (base === 'libcurl.dll' && FAKE_CURL_SIZE_BANDS.some(([lo, hi]) => h.size >= lo && h.size <= hi)) {
         reasons.push(`a libcurl.dll of ${h.size} bytes is in the size range of the TrojanPony loader builds`);
