@@ -1,4 +1,4 @@
-{
+﻿{
   "name": "detonate",
   "version": "0.1.0",
   "description": "Behavioral honey-pot detonation for untrusted AI agent skills, MCP configs and repos.",
@@ -9,6 +9,7 @@
   "main": "./dist/pipeline.js",
   "files": [
     "dist",
+    "data",
     "SKILL.md",
     "examples",
     "LICENSE",

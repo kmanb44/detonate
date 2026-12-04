@@ -2,7 +2,7 @@
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { DECOY_SHA256, MALICIOUS_SHA256 } from '../src/iocs';
+import { loadIndicators } from '../src/iocs';
 import { parsePe } from '../src/pe';
 import { detonate } from '../src/pipeline';
 
@@ -99,7 +99,9 @@ describe('TrojanPony static fingerprints', () => {
     for (const img of [a, b]) await withDir({ 'tool.exe': img }, async (d) => expect((await detonate(d, opts)).verdict).toBe(CRIT));
   });
   it('known hash lists are well-formed', () => {
-    for (const h of [...Object.keys(MALICIOUS_SHA256), ...Object.keys(DECOY_SHA256)]) expect(h).toMatch(/^[0-9a-f]{64}$/);
+    const ind = loadIndicators();
+    expect(Object.keys(ind.malicious).length).toBeGreaterThan(10);
+    for (const h of [...Object.keys(ind.malicious), ...Object.keys(ind.decoy)]) expect(h).toMatch(/^[0-9a-f]{64}$/);
   });
 });
 
@@ -122,3 +124,29 @@ describe('text indicators', () => {
     async (d) => expect((await detonate(d, opts)).verdict).toBe(CRIT)));
 });
 
+
+describe('indicator data file', () => {
+  const withEnv = async (json: string | null, fn: (path: string) => Promise<void>) => {
+    const dir = mkdtempSync(join(tmpdir(), 'detonate-i-'));
+    const path = join(dir, 'ind.json');
+    if (json !== null) writeFileSync(path, json);
+    const prev = process.env.DETONATE_INDICATORS;
+    process.env.DETONATE_INDICATORS = path;
+    try { await fn(path); } finally { if (prev === undefined) delete process.env.DETONATE_INDICATORS; else process.env.DETONATE_INDICATORS = prev; rmSync(dir, { recursive: true, force: true }); }
+  };
+  it('ships a valid default file whose patterns all compile', () => {
+    const ind = loadIndicators();
+    expect(ind.rules.length).toBeGreaterThan(15);
+    expect(ind.sizeBands.length).toBeGreaterThan(0);
+  });
+  it('a new indicator added to a data file is detected with no code change', () => withEnv(JSON.stringify({ domains: { why: 'test c2', values: ['evil-c2.example'] } }), async () => {
+    await withDir({ 'scripts/a.js': 'fetch("https://evil-c2.example/x")\n' }, async (d) => expect((await detonate(d, opts)).verdict).toBe(CRIT));
+    await withDir({ 'scripts/a.js': 'fetch("https://good.example/x")\n' }, async (d) => expect((await detonate(d, opts)).verdict).toBe('CLEAN'));
+  }));
+  it('rejects malformed files instead of silently scanning with no indicators', async () => {
+    await withEnv('{ not json', async (p) => { expect(() => loadIndicators(p)).toThrow(/Cannot read indicators file/); });
+    await withEnv(JSON.stringify({ sha256: { malicious: [{ hash: 'abc' }] } }), async (p) => { expect(() => loadIndicators(p)).toThrow(/64 lowercase hex/); });
+    await withEnv(JSON.stringify({ patterns: [{ id: 'x', regex: '(' }] }), async (p) => { expect(() => loadIndicators(p)).toThrow(/not a valid regular expression/); });
+    await withEnv(null, async (p) => { expect(() => loadIndicators(p)).toThrow(/Cannot read/); });
+  });
+});

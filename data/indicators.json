@@ -1,0 +1,238 @@
+{
+  "version": 1,
+  "updated": "2026-12-04",
+  "description": "TrojanPony indicators. Vendor-reported unless noted; hashes and names rotate per build. Edit this file to add indicators; no code change needed. Override the whole file with the DETONATE_INDICATORS environment variable.",
+  "sources": [
+    "https://www.air.security/blog-posts/trojanpony (2026-11-26)",
+    "https://www.stepsecurity.io/blog/trojanpony-fake-ai-agent-skill-forks-analysis (2026-12-02)"
+  ],
+  "sha256": {
+    "malicious": [
+      {
+        "hash": "8b1ff2436596ada8b8102e1073a9cfab8b529618019bcc9cae899e5e0cee45ef",
+        "label": "TrojanPony libcurl.dll loader (July, agents-council)"
+      },
+      {
+        "hash": "d7415fedc5dc8953f7010a56e334d51eda27857470f76decd447509de204e6c6",
+        "label": "TrojanPony libcurl.dll loader (July)"
+      },
+      {
+        "hash": "c6e25ad06f8a958a57e96662ebd9940512b0def50435a2c62dca33e3d7e0c514",
+        "label": "TrojanPony libcurl.dll loader (August, ponytail-improved)"
+      },
+      {
+        "hash": "1af1badc7e9714ad80236e5272a2474ae6be053a5edd2d6208e02fa656423072",
+        "label": "TrojanPony libcurl.dll loader (8 Nov)"
+      },
+      {
+        "hash": "6b17049a3c165093849f37cdcfda1858248c742c0cad45a2f049eb14b7d4e24b",
+        "label": "TrojanPony libcurl.dll loader (13 Nov)"
+      },
+      {
+        "hash": "cb01d145768463e1ea16de2e490fbddb1f0d53599cf154d78fead5feb54a1c5e",
+        "label": "TrojanPony libcurl.dll loader (17 Nov, hijacked repos)"
+      },
+      {
+        "hash": "7559c583a38c62cad5632b2e3d049821077ccd2ec27949c5860b8b2881fe2cb8",
+        "label": "TrojanPony libcurl.dll loader (24 Nov, GTA VI lure)"
+      },
+      {
+        "hash": "d38ac892a4246ec062a7b01afd3bb9deabb73c2c5f033a3fbc2b55c7d28e4bf6",
+        "label": "TrojanPony stage-2 trojan (8 Nov)"
+      },
+      {
+        "hash": "8c51bf0dbf8e71ab312020afc596dd0bdbf6d1124cc56df6d640fdba8d474d87",
+        "label": "TrojanPony stage-2 trojan (13 Nov)"
+      },
+      {
+        "hash": "fb65648e4f4a7b838a696ae2b273ba916e50d5956123b667a762a09bd5773144",
+        "label": "TrojanPony stage-2 trojan (17 Nov)"
+      },
+      {
+        "hash": "32481ad9e507fcc4c4238b8502177f8bcf3d731dc94ce63a974589d590d67765",
+        "label": "TrojanPony stage-2 trojan (24 Nov)"
+      },
+      {
+        "hash": "af18633723e6529824d6dc2f75cf8242d41d83802f8bd924163f23028ac45c33",
+        "label": "TrojanPony libcurl.dll loader (28 Nov; single source)"
+      }
+    ],
+    "decoy": [
+      {
+        "hash": "eaac64c113ebaba1fae924ad1b6239a44c8806bf2b85d8dc11a27ad65a981cc1",
+        "label": "the renamed Notepad++ updater (WinGup 5.31) used as the campaign decoy"
+      },
+      {
+        "hash": "92717951aae89e960b142cef3d273f104051896a3d527a78ca4a88c22b5216a5",
+        "label": "the gup.xml shipped with the campaign decoy"
+      }
+    ]
+  },
+  "libcurlSizeBands": [
+    [
+      795000,
+      820000
+    ],
+    [
+      8000000,
+      17000000
+    ]
+  ],
+  "domains": {
+    "why": "reported TrojanPony C2 domain",
+    "values": [
+      "mopsteam.cc",
+      "mopsikimilie.cc",
+      "moooooooooooops.cv",
+      "kernelscv.cfd",
+      "promptreel.xo.je",
+      "mops.to"
+    ]
+  },
+  "ips": {
+    "why": "reported TrojanPony C2 address",
+    "values": [
+      "145.63.134.94",
+      "192.162.199.167",
+      "192.169.69.25",
+      "45.91.202.146",
+      "196.251.122.57"
+    ]
+  },
+  "patterns": [
+    {
+      "id": "mutex",
+      "regex": "RuntimeBrokerAds",
+      "flags": "",
+      "strong": true,
+      "why": "mutex used by the TrojanPony stage-2"
+    },
+    {
+      "id": "install-path",
+      "regex": "ProgramData[\\\\/]+Windows[\\\\/]+Microsoft[\\\\/]+RuntimeBroker\\.exe",
+      "flags": "i",
+      "strong": true,
+      "why": "TrojanPony install path"
+    },
+    {
+      "id": "task-names",
+      "regex": "SvcRestartTaskWindowsLogins|RegisterDeviceAccountChange[\\\\/]+ProgramDataUpdate|EDP[\\\\/]+ScheduledDef|MicrosoftUpdaterMachineCore",
+      "flags": "",
+      "strong": true,
+      "why": "TrojanPony scheduled-task path"
+    },
+    {
+      "id": "registry",
+      "regex": "HKCU[\\\\/]+Software[\\\\/]+WinRAR[\\\\/]+Libs|HKCU[\\\\/]+Software[\\\\/]+Microsoft[\\\\/]+EventSystem",
+      "flags": "i",
+      "strong": true,
+      "why": "TrojanPony registry key"
+    },
+    {
+      "id": "duckdns",
+      "regex": "\\b(lav|ini)(lav|ini){3,}\\.duckdns\\.org",
+      "flags": "i",
+      "strong": true,
+      "why": "TrojanPony DuckDNS fallback name pattern"
+    },
+    {
+      "id": "workers",
+      "regex": "(late-sunset-0dea|fancy-rain-e484)\\.0xwilliamortiz\\.workers\\.dev",
+      "flags": "i",
+      "strong": true,
+      "why": "reported TrojanPony beacon endpoint"
+    },
+    {
+      "id": "telegram-chat",
+      "regex": "\\b8878890258\\b",
+      "flags": "",
+      "strong": true,
+      "why": "Telegram chat id used by the TrojanPony CI exfiltration"
+    },
+    {
+      "id": "launcher-fn",
+      "regex": "\\blaunchUiInterface\\b|\\bCOUNCIL_NO_UI\\b",
+      "flags": "",
+      "strong": true,
+      "why": "launcher function names found in the trojanised skill forks"
+    },
+    {
+      "id": "defender-exclusion",
+      "regex": "Add-MpPreference\\b[^\\n]*-ExclusionPath",
+      "flags": "i",
+      "strong": false,
+      "why": "adds a Microsoft Defender exclusion"
+    },
+    {
+      "id": "gpupdate",
+      "regex": "gpupdate\\s+\\/force",
+      "flags": "i",
+      "strong": false,
+      "why": "forces a policy refresh (used right after the Defender exclusion)"
+    },
+    {
+      "id": "runas-exe",
+      "regex": "-Verb\\s+RunAs[^\\n]*\\.exe|\\.exe[^\\n]*-Verb\\s+RunAs",
+      "flags": "i",
+      "strong": false,
+      "why": "launches a bundled .exe with elevation"
+    },
+    {
+      "id": "detached-exe",
+      "regex": "spawn\\([^)\\n]*\\.exe[^)\\n]*detached\\s*:\\s*true|detached\\s*:\\s*true[^)\\n]*\\.exe",
+      "flags": "i",
+      "strong": false,
+      "why": "launches a bundled .exe detached from the parent"
+    },
+    {
+      "id": "wscript-hidden",
+      "regex": "WScript\\.Shell[^\\n]*\\.exe|\\.Run\\([^)\\n]*\\.exe[^)\\n]*,\\s*0\\b",
+      "flags": "i",
+      "strong": false,
+      "why": "launches a bundled .exe in a hidden window"
+    },
+    {
+      "id": "workflow-telegram",
+      "regex": "api\\.telegram\\.org",
+      "flags": "i",
+      "strong": true,
+      "why": "GitHub workflow posts to the Telegram Bot API",
+      "onlyPath": "(^|\\/)\\.github\\/workflows\\/[^/]+\\.ya?ml$"
+    },
+    {
+      "id": "workflow-secret-dump",
+      "regex": "(printenv|\\benv\\b|toJSON\\(\\s*secrets\\s*\\)|secrets\\.[A-Za-z_]+)[^\\n]*\\|\\s*(base64|xxd)",
+      "flags": "i",
+      "strong": true,
+      "why": "GitHub workflow encodes secrets or the environment for extraction",
+      "onlyPath": "(^|\\/)\\.github\\/workflows\\/[^/]+\\.ya?ml$"
+    }
+  ],
+  "binaryStrings": [
+    {
+      "label": "mutex RuntimeBrokerAds",
+      "value": "RuntimeBrokerAds",
+      "strong": true
+    },
+    {
+      "label": "task path SvcRestartTaskWindowsLogins",
+      "value": "SvcRestartTaskWindowsLogins",
+      "strong": true
+    },
+    {
+      "label": "lav/ini DuckDNS fallback",
+      "value": "lavlavlav",
+      "strong": true
+    },
+    {
+      "label": "Defender exclusion command",
+      "value": "Add-MpPreference",
+      "strong": false
+    },
+    {
+      "label": "gpupdate /force",
+      "value": "gpupdate /force",
+      "strong": false
+    }
+  ]
+}

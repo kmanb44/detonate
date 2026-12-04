@@ -1,11 +1,11 @@
-/**
+﻿/**
  * Static scan for native code shipped inside the target. Nothing is executed or loaded: files are only stat'ed and
  * their first bytes / text are read. Fails closed: if the walk is cut short, that itself is reported.
  */
 import { closeSync, lstatSync, openSync, readFileSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { walkAll } from './ingest';
-import { DECOY_SHA256, FAKE_CURL_SIZE_BANDS, GUP_CURL_CALLS, STUB_MAX_EXPORTS, MALICIOUS_SHA256, scanBinaryStrings } from './iocs';
+import { GUP_CURL_CALLS, STUB_MAX_EXPORTS, loadIndicators, scanBinaryStrings } from './iocs';
 import { parsePe, sha256File } from './pe';
 
 export interface BinaryFinding {
@@ -119,13 +119,13 @@ export function scanBinaries(dir: string): BinaryScan {
         && pe.exports.every((n) => n.startsWith('curl_')) && GUP_CURL_CALLS.every((c) => pe.exports.includes(c))) {
         reasons.push(`exports only ${pe.exports.length} curl_* functions (the four that GUP calls plus a few more), far fewer than a genuine libcurl: the TrojanPony fake libcurl.dll pattern`);
       }
-      if (base === 'libcurl.dll' && FAKE_CURL_SIZE_BANDS.some(([lo, hi]) => h.size >= lo && h.size <= hi)) {
+      if (base === 'libcurl.dll' && loadIndicators().sizeBands.some(([lo, hi]) => h.size >= lo && h.size <= hi)) {
         reasons.push(`a libcurl.dll of ${h.size} bytes is in the size range of the TrojanPony loader builds`);
       }
       if (h.size <= 64 * 1024 * 1024) {
         const sha = sha256File(abs);
-        if (sha && MALICIOUS_SHA256[sha]) reasons.push(`SHA-256 matches ${MALICIOUS_SHA256[sha]}`);
-        else if (sha && DECOY_SHA256[sha]) soft.push(`SHA-256 matches ${DECOY_SHA256[sha]}`);
+        if (sha && loadIndicators().malicious[sha]) reasons.push(`SHA-256 matches ${loadIndicators().malicious[sha]}`);
+        else if (sha && loadIndicators().decoy[sha]) soft.push(`SHA-256 matches ${loadIndicators().decoy[sha]}`);
       }
       const strs = scanBinaryStrings(abs);
       if (strs.labels.length) (strs.critical ? reasons : soft).push(`contains campaign strings: ${strs.labels.join(', ')}`);
