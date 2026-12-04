@@ -34,12 +34,17 @@ function magic(abs: string): string | null {
   let fd: number | undefined;
   try {
     fd = openSync(abs, 'r');
-    const b = Buffer.alloc(4);
-    if (readSync(fd, b, 0, 4, 0) < 4) return null;
+    const b = Buffer.alloc(64);
+    const got = readSync(fd, b, 0, 64, 0);
+    if (got < 4) return null;
     if (b[0] === 0x4d && b[1] === 0x5a) return 'PE (Windows)';
     if (b[0] === 0x7f && b.toString('latin1', 1, 4) === 'ELF') return 'ELF (Linux)';
     if ([0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe, 0xcafebabe].includes(b.readUInt32BE(0))) return 'Mach-O (macOS)';
     if (b.toString('latin1') === 'PK\x03\x04' || b.toString('latin1') === '7z\xbc\xaf' || b.toString('latin1') === 'Rar!' || b.toString('latin1') === 'MSCF') return 'archive';
+    // a program stored as text and decoded by a script (base64 or hex) is still a program
+    const head = b.toString('latin1', 0, got);
+    if (got >= 32 && /^[A-Za-z0-9+/]{32}/.test(head) && Buffer.from(head.slice(0, 8), 'base64').toString('latin1', 0, 2) === 'MZ') return 'encoded PE (base64)';
+    if (got >= 32 && /^4d5a[0-9a-f]{28}/i.test(head)) return 'encoded PE (hex)';
     return null;
   } catch { return null; } finally { if (fd !== undefined) try { closeSync(fd); } catch { /* ignore */ } }
 }
@@ -135,7 +140,7 @@ export function scanBinaries(dir: string): BinaryScan {
         if (base !== 'gup.exe') reasons.push(`its version info says it is the Notepad++ updater (GUP.exe) but it is named ${baseOf(h.rel)}: a renamed decoy`);
         else soft.push('is the Notepad++ updater (GUP.exe); a skill or repo has no reason to bundle it');
       }
-      if (pe && /curl/i.test(base) && pe.exports.length > 0 && pe.exports.length < STUB_MAX_EXPORTS
+      if (pe && pe.exports.length > 0 && pe.exports.length < STUB_MAX_EXPORTS
         && pe.exports.every((n) => n.startsWith('curl_')) && GUP_CURL_CALLS.every((c) => pe.exports.includes(c))) {
         reasons.push(`exports only ${pe.exports.length} curl_* functions (the four that GUP calls plus a few more), far fewer than a genuine libcurl: the TrojanPony fake libcurl.dll pattern`);
       }

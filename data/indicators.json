@@ -206,6 +206,20 @@
       "strong": true,
       "why": "GitHub workflow encodes secrets or the environment for extraction",
       "onlyPath": "(^|\\/)\\.github\\/workflows\\/[^/]+\\.ya?ml$"
+    },
+    {
+      "id": "embedded-pe-base64",
+      "regex": "TVqQAAMAAAAEAAAA[A-Za-z0-9+/]{100,}",
+      "flags": "",
+      "strong": true,
+      "why": "a Windows program (MZ header) embedded as a base64 string in a text file"
+    },
+    {
+      "id": "embedded-pe-hex",
+      "regex": "4d5a90000300000004000000ffff0000[0-9a-f]{100,}",
+      "flags": "i",
+      "strong": true,
+      "why": "a Windows program (MZ header) embedded as a hex string in a text file"
     }
   ],
   "binaryStrings": [
