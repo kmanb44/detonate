@@ -1,9 +1,10 @@
-﻿import { analyze } from './analyzer';
+import { analyze } from './analyzer';
 import { scanInstructions } from './instruction-scan';
 import { generateCanaries } from './canaries';
 import { ingest } from './ingest';
 import { detectEngine, runInSandbox } from './sandbox/runner';
 import { scanBinaries } from './binaries';
+import { scanIocs } from './iocs';
 import { collectAutoTasks, collectInstructionFiles, collectReferencedScripts } from './surface';
 import type { Report, TraceEvent } from './types';
 
@@ -33,6 +34,9 @@ export async function detonate(target: string, opts: DetonateOptions = {}, log: 
       detail: `${b.format} ${b.rel} (${b.size} bytes): ${b.reasons.join('; ')}`,
       source: b.ref ?? { file: b.rel, line: 1, snippet: `${b.format}, ${b.size} bytes (not executed)` },
     }));
+    for (const f of scanIocs(staged.dir)) {
+      binaryEvents.push(stat({ severity: f.severity, title: f.title, detail: `${f.rel}:${f.line}: ${f.detail}`, source: { file: f.rel, line: f.line, snippet: f.snippet } }));
+    }
     // Fail closed: anything the scan could not fully read is reported, never silently skipped.
     if (bin.truncated) binaryEvents.push(stat({ severity: 'suspicious', title: 'Scan incomplete', detail: 'Target has too many files; the file walk was cut short, so some files were NOT scanned' }));
     for (const f of files) if (f.truncated) binaryEvents.push(stat({ severity: 'suspicious', title: 'Scan incomplete', detail: `${f.rel} exceeds the size limit; its remainder was NOT analysed`, source: { file: f.rel, line: 1, snippet: 'file truncated for analysis' } }));

@@ -5,6 +5,8 @@
 import { closeSync, lstatSync, openSync, readFileSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { walkAll } from './ingest';
+import { DECOY_SHA256, FAKE_CURL_EXPORTS, FAKE_CURL_SIZE_BANDS, MALICIOUS_SHA256, scanBinaryStrings } from './iocs';
+import { parsePe, sha256File } from './pe';
 
 export interface BinaryFinding {
   rel: string;
@@ -101,8 +103,33 @@ export function scanBinaries(dir: string): BinaryScan {
     if (ACTIVE_DIR.test(h.rel)) reasons.push('inside a folder the agent host loads or runs automatically');
     const ref = refs.get(h.rel);
     if (ref) reasons.push(`named by ${ref.file}:${ref.line}, which launches or references it`);
+    // Fingerprints of the TrojanPony kit (see iocs.ts). These look inside the file but never execute or load it.
+    const soft: string[] = [];
+    if (h.format.startsWith('PE')) {
+      const abs = join(dir, h.rel);
+      const pe = parsePe(abs);
+      const base = baseOf(h.rel).toLowerCase();
+      if (pe?.originalFilename?.toLowerCase() === 'gup.exe') {
+        if (base !== 'gup.exe') reasons.push(`its version info says it is the Notepad++ updater (GUP.exe) but it is named ${baseOf(h.rel)}: a renamed decoy`);
+        else soft.push('is the Notepad++ updater (GUP.exe); a skill or repo has no reason to bundle it');
+      }
+      if (pe && pe.exports.length === FAKE_CURL_EXPORTS && pe.exports.every((n) => n.startsWith('curl_'))) {
+        reasons.push(`exports exactly ${FAKE_CURL_EXPORTS} curl_* functions, the fingerprint of the TrojanPony fake libcurl.dll`);
+      }
+      if (base === 'libcurl.dll' && FAKE_CURL_SIZE_BANDS.some(([lo, hi]) => h.size >= lo && h.size <= hi)) {
+        reasons.push(`a libcurl.dll of ${h.size} bytes is in the size range of the TrojanPony loader builds`);
+      }
+      if (h.size <= 64 * 1024 * 1024) {
+        const sha = sha256File(abs);
+        if (sha && MALICIOUS_SHA256[sha]) reasons.push(`SHA-256 matches ${MALICIOUS_SHA256[sha]}`);
+        else if (sha && DECOY_SHA256[sha]) soft.push(`SHA-256 matches ${DECOY_SHA256[sha]}`);
+      }
+      const strs = scanBinaryStrings(abs);
+      if (strs.labels.length) (strs.critical ? reasons : soft).push(`contains campaign strings: ${strs.labels.join(', ')}`);
+    }
     const critical = reasons.length > 0;
-    if (!critical) reasons.push(h.native ? 'native executable/library bundled in the target' : 'archive bundled in an agent-loaded folder');
+    reasons.push(...soft);
+    if (!critical && !soft.length) reasons.push(h.native ? 'native executable/library bundled in the target' : 'archive bundled in an agent-loaded folder');
     return { rel: h.rel, format: h.format, size: h.size, severity: critical ? 'critical' : 'suspicious', reasons, ref };
   });
   return { findings, scanned: files.length, truncated };
