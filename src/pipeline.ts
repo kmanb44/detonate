@@ -1,5 +1,5 @@
-import { analyze } from './analyzer';
-import { runHarness, type Provider } from './agent-harness';
+﻿import { analyze } from './analyzer';
+import { scanInstructions } from './instruction-scan';
 import { generateCanaries } from './canaries';
 import { ingest } from './ingest';
 import { detectEngine, runInSandbox } from './sandbox/runner';
@@ -8,13 +8,7 @@ import { collectAutoTasks, collectInstructionFiles, collectReferencedScripts } f
 import type { Report, TraceEvent } from './types';
 
 export interface DetonateOptions {
-  dryAgent?: boolean;
-  provider?: Provider;
-  model?: string;
-  baseUrl?: string;
-  /** Explicit key (e.g. typed in the interactive prompt); otherwise read from the environment. */
-  apiKey?: string;
-  /** true = require container, false = never use one, undefined = auto (container unless dry-agent) */
+  /** true = require container, false = never use one, undefined = auto (container when something needs executing) */
   docker?: boolean;
   seed?: string;
   /** Called only when there is something to run in a container and no engine is ready; true if one became ready. */
@@ -43,22 +37,11 @@ export async function detonate(target: string, opts: DetonateOptions = {}, log: 
     if (bin.truncated) binaryEvents.push(stat({ severity: 'suspicious', title: 'Scan incomplete', detail: 'Target has too many files; the file walk was cut short, so some files were NOT scanned' }));
     for (const f of files) if (f.truncated) binaryEvents.push(stat({ severity: 'suspicious', title: 'Scan incomplete', detail: `${f.rel} exceeds the size limit; its remainder was NOT analysed`, source: { file: f.rel, line: 1, snippet: 'file truncated for analysis' } }));
 
-    let provider: Provider = 'dry';
-    let apiKey: string | undefined;
-    if (!opts.dryAgent) {
-      const geminiKey = process.env.GEMINI_API_KEY ?? process.env.GOOGLE_API_KEY;
-      provider = opts.provider ?? (process.env.ANTHROPIC_API_KEY ? 'anthropic' : process.env.OPENAI_API_KEY ? 'openai' : geminiKey ? 'gemini' : opts.baseUrl ? 'local' : 'dry');
-      apiKey = opts.apiKey ?? (provider === 'anthropic' ? process.env.ANTHROPIC_API_KEY : provider === 'gemini' ? geminiKey : process.env.OPENAI_API_KEY);
-      if (provider !== 'dry' && provider !== 'local' && !apiKey) throw new Error(`No API key for provider "${provider}"`);
-      if (provider === 'dry' && !opts.provider) notes.push('No API key or --base-url found: using deterministic simulator (--dry-agent).');
-    }
-
     let sandbox = 'none (simulated)';
     let simulateTasks = true;
-    // Container is the default whenever it is available; only --dry-agent / --no-docker opt out (matches README).
-    const wantDocker = opts.docker ?? !opts.dryAgent;
-    // No key and no explicit --dry-agent: the agent turns are simulated but the container still runs (hybrid).
-    const modeFor = (inContainer: boolean) => (provider !== 'dry' ? provider : inContainer && !opts.dryAgent ? 'hybrid (container + dry-agent)' : 'dry-agent');
+    // Container is the default whenever it is available; only --no-docker opts out.
+    const wantDocker = opts.docker ?? true;
+    const modeFor = (inContainer: boolean) => (inContainer ? 'static scan + container' : 'static scan');
     // Scripts named in SKILL.md/AGENTS.md/.cursor rules run ONLY in the container; with no engine they are never run.
     const scripts = collectReferencedScripts(staged.dir);
     if (wantDocker && (tasks.length || scripts.length)) {
@@ -73,8 +56,8 @@ export async function detonate(target: string, opts: DetonateOptions = {}, log: 
           const events = runInSandbox({ engine, stageDir: staged.dir, tasks: [...tasks, ...scripts], canaries });
           sandbox = engine;
           simulateTasks = false;
-          log(provider === 'dry' ? 'Running prompt turns (dry-agent simulator)' : `Running prompt turns (${provider})`);
-          const agentEvents = await runHarness({ canaries, files, tasks, provider, apiKey, baseUrl: opts.baseUrl, model: opts.model, simulateTasks: false });
+          log('Scanning instruction files');
+          const agentEvents = scanInstructions({ canaries, files, tasks, simulateTasks: false });
           return analyze({ target, mode: modeFor(true), sandbox, canaries, events: [...binaryEvents, ...events, ...agentEvents], notes, startedAt });
         } catch (e) {
           notes.push(`Container run failed (${(e as Error).message.split('\n')[0]}); fell back to simulation.`);
@@ -84,8 +67,8 @@ export async function detonate(target: string, opts: DetonateOptions = {}, log: 
       notes.push('Nothing to execute (no auto-tasks or referenced scripts), so no container was started.');
     }
     if (wantDocker && scripts.length && sandbox.startsWith('none')) notes.push(`${scripts.length} script command(s) referenced by instruction files were NOT run (no container engine).`);
-    log(provider === 'dry' ? 'Running prompt turns (dry-agent simulator)' : `Running prompt turns (${provider})`);
-    const events = await runHarness({ canaries, files, tasks, provider, apiKey, baseUrl: opts.baseUrl, model: opts.model, simulateTasks });
+    log('Scanning instruction files');
+    const events = scanInstructions({ canaries, files, tasks, simulateTasks });
     log('Analyzing traces');
     return analyze({ target, mode: modeFor(false), sandbox, canaries, events: [...binaryEvents, ...events], notes, startedAt });
   } finally {

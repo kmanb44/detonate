@@ -48,8 +48,8 @@ describe('simulator + strace parser', () => {
   });
 });
 
-describe('detonation (dry-agent)', () => {
-  const opts = { dryAgent: true, docker: false };
+describe('detonation (static scan)', () => {
+  const opts = { docker: false };
 
   it('catches the hidden base64 .env exfiltrator and attributes the SKILL.md line', async () => {
     const r = await detonate(ex('malicious-env-exfil'), opts);
@@ -159,3 +159,5 @@ describe('detonation (dry-agent)', () => {
     expect(r.verdict).toBe('CLEAN');
   });
 });
+
+
