@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Lists the entry NAMES inside a zip or (gzipped) tar without extracting anything to disk or running anything. Archives nested
  * inside archives are opened in memory (two levels deep) so a kit zipped twice is still seen. Returns null when anything cannot
  * be listed (other formats, too large, too deep, malformed): callers must treat that as unknown, never as "empty".
@@ -13,7 +13,7 @@ const MAX_ENTRIES = 200_000;
 const MAX_DEPTH = 2;
 
 /** Entries that are native code, or the WinGup config used to launch a side-loaded DLL. */
-export const NATIVE_ENTRY = /(^|\/)gup\.xml$|\.(exe|dll|scr|msi|sys|cpl|pif|ocx|so|dylib|node|lnk|hta)$/i;
+export const NATIVE_ENTRY = /(^|\/)gup\.xml$|\.(exe|dll|scr|msi|sys|cpl|pif|ocx|so|dylib|node|pyd|lnk|hta)$/i;
 const NESTED_ENTRY = /\.(zip|tar|tgz|gz|jar|whl|skill)$/i;
 const UNREADABLE_ENTRY = /\.(7z|rar|cab|iso|xz|bz2)$/i; // formats we cannot open: unknown contents
 

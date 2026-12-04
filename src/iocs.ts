@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Static indicators for the TrojanPony campaign (fake "improved" agent-skill forks that bundle a renamed Notepad++
  * updater + gup.xml + a malicious libcurl.dll). The data lives in data/indicators.json so it can be updated without
  * touching code; set DETONATE_INDICATORS=<path> to use a different file. Everything is vendor-reported (AIR Security,
@@ -16,7 +16,7 @@ import { walkAll } from './ingest';
 export const GUP_CURL_CALLS = ['curl_easy_init', 'curl_easy_setopt', 'curl_easy_perform', 'curl_easy_cleanup'];
 export const STUB_MAX_EXPORTS = 60;
 
-export interface Rule { id: string; re: RegExp; strong: boolean; why: string; only?: RegExp }
+export interface Rule { id: string; re: RegExp; strong: boolean; why: string; only?: RegExp; /** paths where a hit is only suspicious (tests, docs: security tools legitimately embed samples) */ softIn?: RegExp }
 export interface Indicators {
   malicious: Record<string, string>;
   decoy: Record<string, string>;
@@ -51,7 +51,7 @@ export function loadIndicators(path: string = process.env.DETONATE_INDICATORS ||
   const rules: Rule[] = [];
   for (const p of (j.patterns ?? []) as any[]) {
     if (!p?.id || typeof p.regex !== 'string') bad(path, 'every pattern needs an id and a regex');
-    rules.push({ id: p.id, re: rx(p.regex, p.flags, `pattern ${p.id}`), strong: !!p.strong, why: String(p.why ?? p.id), only: p.onlyPath ? rx(p.onlyPath, 'i', `pattern ${p.id} onlyPath`) : undefined });
+    rules.push({ id: p.id, re: rx(p.regex, p.flags, `pattern ${p.id}`), strong: !!p.strong, why: String(p.why ?? p.id), only: p.onlyPath ? rx(p.onlyPath, 'i', `pattern ${p.id} onlyPath`) : undefined, softIn: p.softInPath ? rx(p.softInPath, 'i', `pattern ${p.id} softInPath`) : undefined });
   }
   for (const [key, id] of [['domains', 'c2-domain'], ['ips', 'c2-ip']] as const) {
     const g = j[key];
@@ -99,7 +99,7 @@ export function scanIocs(dir: string): IocFinding[] {
       if (!h.rule.strong && weak.length < 2) continue;
       out.push({
         rel, line: h.line, snippet: lines[h.line - 1].trim().slice(0, 240),
-        severity: h.rule.strong || pair ? 'critical' : 'suspicious',
+        severity: (h.rule.strong && !h.rule.softIn?.test(rel)) || pair ? 'critical' : 'suspicious',
         title: h.rule.strong ? 'Known TrojanPony indicator' : 'Defense-evasion / hidden-launch pattern',
         detail: h.rule.why,
       });

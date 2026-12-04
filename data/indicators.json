@@ -212,14 +212,16 @@
       "regex": "TVqQAAMAAAAEAAAA[A-Za-z0-9+/]{100,}",
       "flags": "",
       "strong": true,
-      "why": "a Windows program (MZ header) embedded as a base64 string in a text file"
+      "why": "a Windows program (MZ header) embedded as a base64 string in a text file",
+      "softInPath": "(^|/)(tests?|__tests__|spec|fixtures?|testdata|docs?|wiki|examples?)(/|$)|\\.(md|mdx|txt|rst)$"
     },
     {
       "id": "embedded-pe-hex",
       "regex": "4d5a90000300000004000000ffff0000[0-9a-f]{100,}",
       "flags": "i",
       "strong": true,
-      "why": "a Windows program (MZ header) embedded as a hex string in a text file"
+      "why": "a Windows program (MZ header) embedded as a hex string in a text file",
+      "softInPath": "(^|/)(tests?|__tests__|spec|fixtures?|testdata|docs?|wiki|examples?)(/|$)|\\.(md|mdx|txt|rst)$"
     }
   ],
   "binaryStrings": [

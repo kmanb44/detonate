@@ -5,6 +5,9 @@
 import { closeSync, lstatSync, openSync, readFileSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { NATIVE_ENTRY, listArchive } from './archive';
+
+/** Entries a user or script can start directly (as opposed to libraries that something else loads). */
+const LAUNCHABLE_ENTRY = /\.(exe|scr|msi|lnk|hta)$/i;
 import { walkAll } from './ingest';
 import { GUP_CURL_CALLS, STUB_MAX_EXPORTS, loadIndicators, scanBinaryStrings } from './iocs';
 import { parsePe, sha256File } from './pe';
@@ -121,13 +124,16 @@ export function scanBinaries(dir: string): BinaryScan {
       const inside = h.inner!.filter((n) => NATIVE_ENTRY.test(n));
       const exeAndLib = inside.some((n) => /\.(exe|scr|msi)$/i.test(n)) && inside.some((n) => /\.(dll|so|dylib)$/i.test(n));
       const why = `contains native code: ${inside.slice(0, 4).join(', ')}${inside.length > 4 ? `, +${inside.length - 4} more` : ''}`;
-      (ACTIVE_DIR.test(h.rel) || exeAndLib || inside.some((n) => /gup\.xml$/i.test(n)) ? reasons : soft).push(why);
+      const launchable = inside.some((n) => LAUNCHABLE_ENTRY.test(n));
+      // a library-only archive (a Python wheel) is not a kit: critical needs a program inside, a program + library pair, or gup.xml
+      ((ACTIVE_DIR.test(h.rel) && launchable) || exeAndLib || inside.some((n) => /gup\.xml$/i.test(n)) ? reasons : soft).push(why);
     }
     const ref = refs.get(h.rel);
     if (ref) {
       // A script naming a bundled file is only a launcher when the file is a program. Libraries are loaded by their own code,
       // and test fixtures / vendored tools / the Gradle wrapper are named by build scripts all the time (seen on ~20 of 400 real repos).
-      const library = /\.(dll|so|dylib|node|sys|ocx|drv|bundle)$/i.test(h.rel) || (!h.native && !h.nat && !ACTIVE_DIR.test(h.rel)); // an archive that cannot be listed only matters in an agent-loaded folder
+      const library = /\.(dll|so|dylib|node|sys|ocx|drv|bundle)$/i.test(h.rel) || (!h.native && !h.nat && !ACTIVE_DIR.test(h.rel)) // an archive that cannot be listed only matters in an agent-loaded folder
+        || (!!h.nat && !h.inner!.some((n) => LAUNCHABLE_ENTRY.test(n))); // wheels and other archives of libraries are named by READMEs and build files all the time
       const benignDir = /(^|\/)(tests?|__tests__|spec|fixtures?|testdata|vendor|third[_-]?party|3rdparty|node_modules)(\/|$)/i.test(h.rel);
       (library || benignDir ? soft : reasons).push(`named by ${ref.file}:${ref.line}, which launches or references it`);
     }
