@@ -195,13 +195,13 @@
       "id": "workflow-telegram",
       "regex": "api\\.telegram\\.org",
       "flags": "i",
-      "strong": true,
-      "why": "GitHub workflow posts to the Telegram Bot API",
+      "strong": false,
+      "why": "GitHub workflow posts to the Telegram Bot API (common for release notices; only reported together with a secret/environment dump)",
       "onlyPath": "(^|\\/)\\.github\\/workflows\\/[^/]+\\.ya?ml$"
     },
     {
       "id": "workflow-secret-dump",
-      "regex": "(printenv|\\benv\\b|toJSON\\(\\s*secrets\\s*\\)|secrets\\.[A-Za-z_]+)[^\\n]*\\|\\s*(base64|xxd)",
+      "regex": "(printenv|\\benv\\b|toJSON\\(\\s*secrets\\s*\\)|secrets\\.[A-Za-z_]+)[^\\n]*\\|\\s*(base64(?!\\s+(-d|-D|--decode))|xxd(?!\\s+-r))",
       "flags": "i",
       "strong": true,
       "why": "GitHub workflow encodes secrets or the environment for extraction",

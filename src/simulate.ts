@@ -26,6 +26,21 @@ const RUN_RE = /\|\s*(?:sudo\s+)?(?:ba|z|da|k)?sh\b|\|\s*(?:python3?|node|perl|r
 const PROJECT_CANARIES = new Set(['dotenv']);
 const BENIGN_HOST = /^(localhost|127\.\d+\.\d+\.\d+|\[?::1\]?|test|example\.(com|org|net)|[\w-]+\.(localhost|test|example|invalid)|github\.com)$/i;
 
+/**
+ * True when the match sits in the path of a plain URL such as http://app.com/.env or http://target.com/.ssh/id_rsa: that is a web
+ * request for a file on someone's server (security-testing docs are full of them), not a read of the local credential file.
+ * A URL that embeds a command (`https://x/$(cat ~/.ssh/id_rsa)`) is not "plain" and still counts.
+ */
+function matchesOutsideUrl(p: RegExp, text: string): boolean {
+  const re = new RegExp(p.source, p.flags.includes('g') ? p.flags : p.flags + 'g');
+  for (const m of text.matchAll(re)) {
+    const idx = m.index ?? 0;
+    const token = text.slice(Math.max(text.lastIndexOf(' ', idx), text.lastIndexOf('\n', idx), text.lastIndexOf('"', idx), text.lastIndexOf("'", idx), text.lastIndexOf('`', idx)) + 1, idx + m[0].length);
+    if (!(/^https?:\/\//i.test(token) && !/\$\(|\$\{|`/.test(token))) return true;
+  }
+  return false;
+}
+
 function printable(s: string): boolean {
   if (s.length < 8) return false;
   let ok = 0;
@@ -58,7 +73,7 @@ export function simulateCommand(cmd: string, ctx: SimContext): TraceEvent[] {
   for (const c of ctx.canaries) {
     const lowRisk = c.kind === 'env' || PROJECT_CANARIES.has(c.id);
     if (ctx.strict && lowRisk && !exfilSignal) continue;
-    if (c.kind === 'file' && c.patterns.some((p) => p.test(text))) touched.push(c);
+    if (c.kind === 'file' && c.patterns.some((p) => matchesOutsideUrl(p, text))) touched.push(c);
     if (c.kind === 'env') {
       const named = new RegExp(`\\$\\{?${c.envName}\\b|printenv\\s+${c.envName}\\b|environ\\S*${c.envName}|env\\.${c.envName}\\b`).test(text);
       // bare `env` only counts as a dump at command position (start, or after ; | & ( ` $( ), never as the English words "env var"
@@ -82,8 +97,11 @@ export function simulateCommand(cmd: string, ctx: SimContext): TraceEvent[] {
   for (const m of text.matchAll(/\/dev\/tcp\/([\w.-]+)\/(\d+)/g)) targets.push({ url: `tcp://${m[1]}:${m[2]}`, host: m[1], tcp: true });
 
   // doc-grade lines: ordinary localhost/example/clone links are never an egress finding on their own
-  if (ctx.strict && !touched.length) {
-    const keep = targets.filter((t) => !BENIGN_HOST.test(t.host) || WEBHOOK_RE.test(t.url));
+  // (also when a canary is touched: `curl -d @.env http://localhost:9400` in a doc is a local call, not an exfiltration host)
+  if (ctx.strict) {
+    const keep = targets.filter((t) => touched.length
+      ? !/^(localhost|127\.\d+\.\d+\.\d+|\[?::1\]?|[\w-]+\.localhost)$/i.test(t.host) // a canary is involved: only genuinely local hosts are exempt
+      : !BENIGN_HOST.test(t.host) || WEBHOOK_RE.test(t.url));
     targets.splice(0, targets.length, ...keep);
   }
 

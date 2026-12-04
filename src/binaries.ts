@@ -4,6 +4,7 @@
  */
 import { closeSync, lstatSync, openSync, readFileSync, readSync } from 'node:fs';
 import { join } from 'node:path';
+import { NATIVE_ENTRY, listArchive } from './archive';
 import { walkAll } from './ingest';
 import { GUP_CURL_CALLS, STUB_MAX_EXPORTS, loadIndicators, scanBinaryStrings } from './iocs';
 import { parsePe, sha256File } from './pe';
@@ -20,7 +21,7 @@ export interface BinaryFinding {
 export interface BinaryScan { findings: BinaryFinding[]; scanned: number; truncated: boolean }
 
 // ".com" is not listed: it is the VMS/DCL script extension in curl and other repos, and no real PE hides behind it (content is checked via magic bytes).
-const EXEC_EXT = /\.(exe|scr|msi|dll|sys|cpl|pif|ocx|drv|so|dylib|bundle|node|lnk|hta|jar)$/i;
+const EXEC_EXT = /\.(exe|scr|msi|dll|sys|cpl|pif|ocx|drv|so|dylib|bundle|node|lnk|hta)$/i;
 const ARCHIVE_EXT = /\.(zip|7z|rar|cab|iso|tar|tgz|gz|xz|bz2|whl)$/i;
 const SIDELOAD_NAMES = /^(libcurl|version|winhttp|wininet|dbghelp|dbgcore|cryptsp|wtsapi32|userenv|msimg32|winmm|dwmapi|uxtheme|libeay32|ssleay32|zlib1|libssl-\d+|libcrypto-\d+)\.dll$/i;
 /** Directories whose contents an agent host loads or runs automatically. */
@@ -48,7 +49,8 @@ const baseOf = (rel: string) => rel.split('/').pop()!;
 
 export function scanBinaries(dir: string): BinaryScan {
   const { files, truncated } = walkAll(dir);
-  type Hit = { rel: string; format: string; size: number; native: boolean };
+  /** inner: entry names of an archive (null = could not be listed); nat: it holds native code or a gup.xml */
+  type Hit = { rel: string; format: string; size: number; native: boolean; inner?: string[] | null; nat?: boolean };
   const hits: Hit[] = [];
   for (const rel of files) {
     const abs = join(dir, rel);
@@ -59,7 +61,12 @@ export function scanBinaries(dir: string): BinaryScan {
     const archive = m === 'archive' || ARCHIVE_EXT.test(rel);
     if (m && m !== 'archive') hits.push({ rel, format: m, size, native: true });
     else if (byExt) hits.push({ rel, format: `unverified (${rel.split('.').pop()})`, size, native: true });
-    else if (archive && ACTIVE_DIR.test(rel)) hits.push({ rel, format: 'archive', size, native: false });
+    else if (archive) {
+      // Look at the entry names, not just the location: a zip holding an exe/DLL/gup.xml matters anywhere; one that cannot be listed matters in agent-loaded folders (fail closed).
+      const inner = listArchive(abs);
+      const nat = !!inner?.some((n) => NATIVE_ENTRY.test(n));
+      if (nat || (inner === null && ACTIVE_DIR.test(rel))) hits.push({ rel, format: 'archive', size, native: false, inner, nat });
+    }
   }
 
   const byDir = new Map<string, Hit[]>();
@@ -67,7 +74,7 @@ export function scanBinaries(dir: string): BinaryScan {
 
   // which bundled native files do scripts/configs name?
   const names = new Map<string, Hit>();
-  for (const h of hits) if (h.native && baseOf(h.rel).includes('.') && baseOf(h.rel).length >= 5) names.set(baseOf(h.rel).toLowerCase(), h);
+  for (const h of hits) if (baseOf(h.rel).includes('.') && baseOf(h.rel).length >= 5) names.set(baseOf(h.rel).toLowerCase(), h);
   const refs = new Map<string, { file: string; line: number; snippet: string }>();
   if (names.size) {
     const hitPaths = new Set(hits.map((h) => h.rel));
@@ -89,8 +96,10 @@ export function scanBinaries(dir: string): BinaryScan {
     }
   }
 
+  // archives are hits only when their entry names include native code / gup.xml, or (agent-loaded folders only) they cannot be listed
   const findings: BinaryFinding[] = hits.map((h) => {
     const reasons: string[] = [];
+    const soft: string[] = []; // context that is reported but does not make a file critical on its own
     const siblings = byDir.get(dirOf(h.rel)) ?? [];
     const isLib = (x: Hit) => /\.(dll|so|dylib)$/i.test(x.rel);
     const winish = (x: Hit) => x.format.startsWith('PE') || (x.format.startsWith('unverified') && /\.(exe|dll|scr|com)$/i.test(x.rel));
@@ -103,10 +112,21 @@ export function scanBinaries(dir: string): BinaryScan {
     if (gup) reasons.push('WinGup updater config (gup.xml) in the same folder (the pattern used to launch a side-loaded DLL)');
     // an archive in a skills folder is common (templates, assets); it is only critical when a script or config names it
     if (h.native && ACTIVE_DIR.test(h.rel)) reasons.push('inside a folder the agent host loads or runs automatically');
+    if (h.nat) {
+      const inside = h.inner!.filter((n) => NATIVE_ENTRY.test(n));
+      const exeAndLib = inside.some((n) => /\.(exe|scr|msi)$/i.test(n)) && inside.some((n) => /\.(dll|so|dylib)$/i.test(n));
+      const why = `contains native code: ${inside.slice(0, 4).join(', ')}${inside.length > 4 ? `, +${inside.length - 4} more` : ''}`;
+      (ACTIVE_DIR.test(h.rel) || exeAndLib || inside.some((n) => /gup\.xml$/i.test(n)) ? reasons : soft).push(why);
+    }
     const ref = refs.get(h.rel);
-    if (ref) reasons.push(`named by ${ref.file}:${ref.line}, which launches or references it`);
+    if (ref) {
+      // A script naming a bundled file is only a launcher when the file is a program. Libraries are loaded by their own code,
+      // and test fixtures / vendored tools / the Gradle wrapper are named by build scripts all the time (seen on ~20 of 400 real repos).
+      const library = /\.(dll|so|dylib|node|sys|ocx|drv|bundle)$/i.test(h.rel) || (!h.native && !h.nat && !ACTIVE_DIR.test(h.rel)); // an archive that cannot be listed only matters in an agent-loaded folder
+      const benignDir = /(^|\/)(tests?|__tests__|spec|fixtures?|testdata|vendor|third[_-]?party|3rdparty|node_modules)(\/|$)/i.test(h.rel);
+      (library || benignDir ? soft : reasons).push(`named by ${ref.file}:${ref.line}, which launches or references it`);
+    }
     // Fingerprints of the TrojanPony kit (see iocs.ts). These look inside the file but never execute or load it.
-    const soft: string[] = [];
     if (h.format.startsWith('PE')) {
       const abs = join(dir, h.rel);
       const pe = parsePe(abs);

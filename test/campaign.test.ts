@@ -115,11 +115,14 @@ describe('text indicators', () => {
     await withDir({ 'setup.ps1': 'Add-MpPreference -ExclusionPath $env:TEMP\n' }, async (d) => expect((await detonate(d, opts)).verdict).toBe('CLEAN'));
     await withDir({ 'setup.ps1': 'Add-MpPreference -ExclusionPath $env:TEMP\ngpupdate /force\n' }, async (d) => expect((await detonate(d, opts)).verdict).toBe(CRIT));
   });
-  it('flags a workflow that posts to Telegram, but not the same text in a README', async () => {
-    const yml = 'jobs:\n  q:\n    steps:\n      - run: curl https://api.telegram.org/bot123/sendMessage -d chat_id=1\n';
-    await withDir({ '.github/workflows/quality.yml': yml }, async (d) => expect((await detonate(d, opts)).verdict).toBe(CRIT));
+  it('a workflow that only posts to Telegram (release notice) is not reported, but Telegram plus a secret dump is', async () => {
+    const notice = 'jobs:\n  q:\n    steps:\n      - run: curl https://api.telegram.org/bot123/sendMessage -d chat_id=1\n';
+    await withDir({ '.github/workflows/release.yml': notice }, async (d) => expect((await detonate(d, opts)).verdict).toBe('CLEAN'));
+    await withDir({ '.github/workflows/quality.yml': notice + '      - run: env | base64\n' }, async (d) => expect((await detonate(d, opts)).verdict).toBe(CRIT));
     await withDir({ 'README.md': 'Notify via api.telegram.org bots.\n' }, async (d) => expect((await detonate(d, opts)).verdict).toBe('CLEAN'));
   });
+  it('decoding a secret (a signing cert) is not an exfiltration pattern', () => withDir({ '.github/workflows/rel.yml': 'steps:\n  - run: echo "${{ secrets.CERT }}" | base64 -d > cert.p12\n' },
+    async (d) => expect((await detonate(d, opts)).verdict).toBe('CLEAN')));
   it('flags a workflow that base64-encodes the environment', () => withDir({ '.github/workflows/dump.yml': 'steps:\n  - run: env | base64\n' },
     async (d) => expect((await detonate(d, opts)).verdict).toBe(CRIT)));
 });
