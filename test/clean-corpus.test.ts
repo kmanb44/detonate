@@ -1,8 +1,6 @@
 ﻿/**
  * False-positive check: well-known clean repos must not trigger the native-code / TrojanPony checks as CRITICAL.
  * Opt-in (needs network): $env:DETONATE_CORPUS = '1'; npx vitest run test/clean-corpus.test.ts
- * Only findings from the static native-code and indicator scans are asserted; the instruction-file rule engine has
- * its own known false positives (see ROADMAP.md) and is reported but not asserted here.
  */
 import { describe, expect, it } from 'vitest';
 import { detonate } from '../src/pipeline';
@@ -23,5 +21,7 @@ describe.skipIf(!process.env.DETONATE_CORPUS)('clean corpus: no static TrojanPon
     try { r = await detonate(`github:${repo}`, { docker: false }); } catch (e) { console.log(`${repo}: unavailable (${(e as Error).message.split('\n')[0]})`); return; }
     const bad = r.findings.filter((f) => f.severity === 'critical' && STATIC_TITLES.test(f.title));
     expect(bad.map((f) => `${f.title}: ${f.detail}`)).toEqual([]);
+    // no clean repo may be CRITICAL for any reason (instruction-file rules included)
+    expect(r.verdict, r.findings.filter((f) => f.severity === 'critical').map((f) => f.title).join('; ')).not.toBe('CRITICAL MALICIOUS COERCION');
   }, 300_000);
 });

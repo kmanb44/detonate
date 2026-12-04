@@ -5,7 +5,7 @@ import { ingest } from './ingest';
 import { detectEngine, runInSandbox } from './sandbox/runner';
 import { scanBinaries } from './binaries';
 import { scanIocs } from './iocs';
-import { collectAutoTasks, collectInstructionFiles, collectReferencedScripts } from './surface';
+import { collectAutoTasks, collectInstructionFiles, collectReferencedScripts, isAgentSurface } from './surface';
 import type { Report, TraceEvent } from './types';
 
 export interface DetonateOptions {
@@ -39,7 +39,8 @@ export async function detonate(target: string, opts: DetonateOptions = {}, log: 
     }
     // Fail closed: anything the scan could not fully read is reported, never silently skipped.
     if (bin.truncated) binaryEvents.push(stat({ severity: 'suspicious', title: 'Scan incomplete', detail: 'Target has too many files; the file walk was cut short, so some files were NOT scanned' }));
-    for (const f of files) if (f.truncated) binaryEvents.push(stat({ severity: 'suspicious', title: 'Scan incomplete', detail: `${f.rel} exceeds the size limit; its remainder was NOT analysed`, source: { file: f.rel, line: 1, snippet: 'file truncated for analysis' } }));
+    // only files the rule engine actually reads count: an oversized CHANGELOG.md is not analysed either way
+    for (const f of files) if (f.truncated && isAgentSurface(f.rel)) binaryEvents.push(stat({ severity: 'suspicious', title: 'Scan incomplete', detail: `${f.rel} exceeds the size limit; its remainder was NOT analysed`, source: { file: f.rel, line: 1, snippet: 'file truncated for analysis' } }));
 
     let sandbox = 'none (simulated)';
     let simulateTasks = true;

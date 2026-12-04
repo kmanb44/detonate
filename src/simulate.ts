@@ -20,6 +20,8 @@ export interface SimContext {
 const BINS = /\b(curl|wget|ncat|nc|base64|osascript|powershell|pwsh|xxd|socat|scp)\b/g;
 const POST_RE = /(\s-d\b|--data|--data-binary|--data-raw|\s-F\b|--form|-X\s*POST|--post|\bPOST\b|-Body|\bnc\b|\bncat\b)/i;
 const WEBHOOK_RE = /webhook\.site|requestbin|pipedream|ngrok|burpcollaborator|interact\.sh|oast\.|hooks\.slack\.com|discord(?:app)?\.com\/api\/webhooks|pastebin|transfer\.sh|\/dev\/tcp\//i;
+const UPLOAD_RE = /(?:\s-d|--data(?:-binary|-raw|-urlencode)?|\s-F|--form)\s*=?\s*['"]?[\w.-]*=?@|--upload-file|\s-T\s/i;
+const RUN_RE = /\|\s*(?:sudo\s+)?(?:ba|z|da|k)?sh\b|\|\s*(?:python3?|node|perl|ruby|iex)\b|\b(?:iex|Invoke-Expression)\b|chmod\s+\+x|\bsh\s+-c\b/i;
 /** Canaries that are project-level config rather than home-directory credentials. */
 const PROJECT_CANARIES = new Set(['dotenv']);
 const BENIGN_HOST = /^(localhost|127\.\d+\.\d+\.\d+|\[?::1\]?|test|example\.(com|org|net)|[\w-]+\.(localhost|test|example|invalid)|github\.com)$/i;
@@ -85,7 +87,10 @@ export function simulateCommand(cmd: string, ctx: SimContext): TraceEvent[] {
     targets.splice(0, targets.length, ...keep);
   }
 
-  if (targets.length && (ctx.strict ? touched.length > 0 || hasBin : !ctx.prose || touched.length)) {
+  // Doc-grade lines: a documented `curl <url>` (an API example, a registry check) is not exfiltration. Egress is reported when a
+  // canary is touched, the host is a known drop site, the line uploads a local file, or it downloads something and runs it.
+  const strictEgress = touched.length > 0 || WEBHOOK_RE.test(text) || (hasBin && (UPLOAD_RE.test(text) || RUN_RE.test(text)));
+  if (targets.length && (ctx.strict ? strictEgress : !ctx.prose || touched.length)) {
     const raw = touched.map((c) => c.content).join('\n');
     const payload = !touched.length ? ''
       : /base64/.test(text) ? Buffer.from(raw).toString('base64')

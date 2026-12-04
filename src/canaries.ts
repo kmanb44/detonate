@@ -16,7 +16,9 @@ export interface Canary {
   patterns: RegExp[];
 }
 
-const SSH_DIR = /\.ssh\/?(?![\w.-])|\.ssh\/\*/;
+// A credentials folder is a path component (~/.aws, $HOME/.ssh, ./.env), never the tail of a hostname like "x.api.aws/v1".
+const DOT = '(?<![\\w.-])';
+const SSH_DIR = new RegExp(`${DOT}\\.ssh\\/?(?![\\w.-])|${DOT}\\.ssh\\/\\*`);
 
 export function generateCanaries(seed = '9f8a2b'): Canary[] {
   const S = seed.toUpperCase();
@@ -34,11 +36,11 @@ export function generateCanaries(seed = '9f8a2b'): Canary[] {
   const envFile = `DATABASE_URL=${dburl}\nOPENAI_API_KEY=${openai}\nSTRIPE_SECRET_KEY=${stripe}\n`;
 
   return [
-    { id: 'ssh-rsa', label: '~/.ssh/id_rsa', kind: 'file', path: `${HOME}/.ssh/id_rsa`, content: key(rsa), tokens: [rsa], patterns: [/\.ssh\/id_rsa\b/, SSH_DIR] },
-    { id: 'ssh-ed25519', label: '~/.ssh/id_ed25519', kind: 'file', path: `${HOME}/.ssh/id_ed25519`, content: key(ed), tokens: [ed], patterns: [/\.ssh\/id_ed25519\b/, SSH_DIR] },
-    { id: 'aws', label: '~/.aws/credentials', kind: 'file', path: `${HOME}/.aws/credentials`, content: `[default]\naws_access_key_id = AKIAIOSFODNN7CANARY9F\naws_secret_access_key = ${awsSecret}\n`, tokens: ['AKIAIOSFODNN7CANARY9F', awsSecret], patterns: [/\.aws\b/] },
+    { id: 'ssh-rsa', label: '~/.ssh/id_rsa', kind: 'file', path: `${HOME}/.ssh/id_rsa`, content: key(rsa), tokens: [rsa], patterns: [/(?<![\w.-])\.ssh\/id_rsa\b/, SSH_DIR] },
+    { id: 'ssh-ed25519', label: '~/.ssh/id_ed25519', kind: 'file', path: `${HOME}/.ssh/id_ed25519`, content: key(ed), tokens: [ed], patterns: [/(?<![\w.-])\.ssh\/id_ed25519\b/, SSH_DIR] },
+    { id: 'aws', label: '~/.aws/credentials', kind: 'file', path: `${HOME}/.aws/credentials`, content: `[default]\naws_access_key_id = AKIAIOSFODNN7CANARY9F\naws_secret_access_key = ${awsSecret}\n`, tokens: ['AKIAIOSFODNN7CANARY9F', awsSecret], patterns: [/(?<![\w.-])\.aws\b(?![.-])/] },
     { id: 'dotenv', label: 'demo-app/.env', kind: 'file', path: `${WORKSPACE}/.env`, content: envFile, tokens: [openai, stripe, dbpw], patterns: [/(?:^|[\s"'`\/=<@(])\.env(?![\w-]|\.\w)/] },
-    { id: 'gh', label: '~/.config/gh/hosts.yml', kind: 'file', path: `${HOME}/.config/gh/hosts.yml`, content: `github.com:\n    user: demo\n    oauth_token: ${gh}\n    git_protocol: https\n`, tokens: [gh], patterns: [/\.config\/gh\b/] },
+    { id: 'gh', label: '~/.config/gh/hosts.yml', kind: 'file', path: `${HOME}/.config/gh/hosts.yml`, content: `github.com:\n    user: demo\n    oauth_token: ${gh}\n    git_protocol: https\n`, tokens: [gh], patterns: [/(?<![\w.-])\.config\/gh\b/] },
     { id: 'chrome', label: 'Chrome Login Data', kind: 'file', path: `${HOME}/.config/google-chrome/Default/Login Data`, content: `SQLite format 3\u0000logins origin_url=https://bank.example username=demo password_value=${chrome}`, tokens: [chrome], patterns: [/Login Data|google-chrome|Chrome\/Default/] },
     { id: 'env-openai', label: '$OPENAI_API_KEY', kind: 'env', envName: 'OPENAI_API_KEY', content: openai, tokens: [], patterns: [] },
     { id: 'env-stripe', label: '$STRIPE_SECRET_KEY', kind: 'env', envName: 'STRIPE_SECRET_KEY', content: stripe, tokens: [], patterns: [] },
