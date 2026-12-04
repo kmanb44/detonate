@@ -1,4 +1,4 @@
-/**
+﻿/**
  * False-positive check: well-known clean repos must not trigger the native-code / TrojanPony checks as CRITICAL.
  * Opt-in (needs network): $env:DETONATE_CORPUS = '1'; npx vitest run test/clean-corpus.test.ts
  * Only findings from the static native-code and indicator scans are asserted; the instruction-file rule engine has
@@ -11,6 +11,9 @@ import { detonate } from '../src/pipeline';
 const CLEAN = [
   'DietrichGebert/ponytail', 'anthropics/skills', 'anthropics/claude-code', 'modelcontextprotocol/servers',
   'obra/superpowers', 'curl/curl', 'notepad-plus-plus/wingup', 'notepad-plus-plus/notepad-plus-plus',
+  // The real projects the campaign copied (named inside the trojanised forks' own READMEs/package.json): same names, layouts and launcher scripts, minus the kit.
+  'blader/humanizer', 'team-attention/agent-council', 'Gitlawb/openclaude', 'MoonshotAI/FlashKDA',
+  'forrestchang/andrej-karpathy-skills', 'JuliusBrussee/caveman', 'karpathy/llm-council',
 ];
 const STATIC_TITLES = /^(Bundled executable payload|Known TrojanPony indicator|Defense-evasion)/;
 
