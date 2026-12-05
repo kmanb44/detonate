@@ -21,9 +21,12 @@ Exit codes: `0` CLEAN, `1` SUSPICIOUS, `2` LIKELY TROJANPONY, `3` error.
 |---|---|
 | Synthetic evasion suite (32 mutations of the kit: renamed files, encodings, nested archives, ...) | 32 / 32 flagged |
 | Known kit-carrying repos (real, live) | 10 / 10 flagged LIKELY TROJANPONY; 2 PromptReel lures flagged via their README; the release-asset-only repo (studsmith) is flagged by scanning its release zips |
-| Clean repos that ship .exe/.dll (git-for-windows/build-extra, WinMerge, Chocolatey, UPX, SumatraPDF, x64dbg, Notepad++, WinGup, curl) and clean agent-skill repos | 0 reported. One false positive (a git basic-auth ase64 in a workflow) was found and fixed |
+| 400 sampled public agent-skill repos (git tree; not verified clean) | 392 CLEAN, 3 SUSPICIOUS, 0 LIKELY TROJANPONY, 5 could not be cloned. The 3 are security-research repos: a base64 PE in a test fixture, a base64 PE in a pentest wiki page, and a red-team skill documenting a Defender exclusion |
+| 84 Windows projects that ship .exe/.dll (WinMerge, Notepad++ plugins, OpenRGB, ...), with release assets | 84 CLEAN, 0 flagged, 3 could not be cloned. Release assets were fully scanned for 52 of the 84; for the other 32 some assets were too large or in a format it cannot open (the report says so) |
+| Hand-picked clean repos that ship .exe/.dll (git-for-windows/build-extra, WinMerge, Chocolatey, UPX, SumatraPDF, x64dbg, Notepad++, WinGup, curl) | none LIKELY. Two false positives were found this way and fixed (a git basic-auth `base64` in a workflow; a libcurl size match). Notepad++ and WinGup show SUSPICIOUS because they really do bundle the Notepad++ updater |
 
-The false-positive sample is small (about 25 repos), not a rate.
+About 480 clean repos were scanned in total with no `LIKELY` result, so the false-positive rate for `LIKELY` is probably under about 1% on repos like these (the "rule of three": zero hits in about 480 gives roughly 3/480 at 95% confidence). That is a loose bound from a convenience sample, not a measurement of the whole of GitHub.
+
 - The rules were tuned against about 10 real positives. A new variant by the same author could still slip through, and the synthetic suite was written by the same people who wrote the rules.
 - Release assets: only the latest 5 releases, assets up to 100 MB each (300 MB total); `7z`/`rar`/`xz`/`bz2` archives are not opened (a note says how many were skipped). Unauthenticated GitHub API calls are rate limited (60/hour): set `GITHUB_TOKEN` to scan many repos. If the API call fails you get a note, not a silent `CLEAN`.
 - It cannot judge what an arbitrary binary does. By design it will not flag a bundled exe that has no library partner and no fingerprint, so a kit rebuilt without the DLL would be missed.
