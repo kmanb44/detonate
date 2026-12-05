@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Static scan for native code shipped inside the target. Nothing is executed or loaded: files are only stat'ed and
  * their first bytes / text are read. Fails closed: if the walk is cut short, that itself is reported.
  */
@@ -161,7 +161,8 @@ export function scanBinaries(dir: string): BinaryScan {
         reasons.push(`exports only ${pe.exports.length} curl_* functions (the four that GUP calls plus a few more), far fewer than a genuine libcurl: the TrojanPony fake libcurl.dll pattern`);
       }
       if (base === 'libcurl.dll' && loadIndicators().sizeBands.some(([lo, hi]) => h.size >= lo && h.size <= hi)) {
-        reasons.push(`a libcurl.dll of ${h.size} bytes is in the size range of the TrojanPony loader builds`);
+        // weak on its own: genuine libcurl builds (e.g. the real WinGup's) fall in the same ~800 KB band
+        soft.push(`a libcurl.dll of ${h.size} bytes is in the size range of the TrojanPony loader builds`);
       }
       if (h.size <= 64 * 1024 * 1024) {
         const sha = sha256File(abs);

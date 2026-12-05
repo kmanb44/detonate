@@ -18,8 +18,8 @@ Status legend: [x] done, [ ] planned. Items are in priority order within each ph
 - [ ] Move hashes, domains and names into a data file (`data/indicators.json`) updated independently of code.
 - [ ] Rules based on stable shape, not names: renamed GUP via version info, libcurl.dll whose exports are all `curl_*`
       and far smaller or larger than a genuine build, exe launched by a bundled script.
-- [ ] Release assets: fetch release metadata and scan zips without extracting to disk (covers the November lures).
-- [ ] Archives (zip) inside repos: list entries and apply the same trio rule.
+- [x] Release assets: the latest 5 releases' assets are downloaded and scanned (zips unpacked safely, native entries only). 7z/rar/xz/bz2 are not opened (reported as a note).
+- [x] Archives (zip) inside repos: list entries and apply the same trio rule.
 - [ ] Linux / macOS variants: ELF/Mach-O next to a launcher script in an agent-loaded folder.
 - [ ] Padded and packed DLLs: size-independent checks (export table, section layout, entropy once real samples are measured).
 

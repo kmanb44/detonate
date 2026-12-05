@@ -1,13 +1,16 @@
-﻿/** Safe target fetcher. Never runs lifecycle scripts, git hooks or any code from the target. */
+/** Safe target fetcher. Never runs lifecycle scripts, git hooks or any code from the target. */
 import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
+import { fetchReleaseAssets } from './releases';
 
 export interface Staged {
   dir: string;
   kind: 'local' | 'github' | 'url';
   origin: string;
+  /** things the scan could not do (e.g. release assets not fetched), surfaced in the report */
+  notes: string[];
   cleanup(): void;
 }
 
@@ -34,10 +37,10 @@ export function parseGithub(target: string): { owner: string; repo: string; sub:
   return { owner, repo, sub: sub.join('/'), ref };
 }
 
-export async function ingest(target: string): Promise<Staged> {
+export async function ingest(target: string, opts: { releases?: boolean } = {}): Promise<Staged> {
   const root = mkdtempSync(join(tmpdir(), 'trojanpony-detector-'));
   const staged = (dir: string, kind: Staged['kind']): Staged => ({
-    dir, kind, origin: target, cleanup: () => rmSync(root, { recursive: true, force: true }),
+    dir, kind, origin: target, notes: [], cleanup: () => rmSync(root, { recursive: true, force: true }),
   });
   const dest = join(root, 'target');
   mkdirSync(dest);
@@ -54,7 +57,10 @@ export async function ingest(target: string): Promise<Staged> {
       const sub = join(clone, g.sub);
       if (!existsSync(sub)) throw new Error(`Path "${g.sub}" not found in ${g.owner}/${g.repo}`);
       copyTree(sub, dest);
-      return staged(dest, 'github');
+      const s = staged(dest, 'github');
+      // Release assets belong to the whole repo, not to a sub-path of it.
+      if (!g.sub && opts.releases !== false) s.notes.push(...await fetchReleaseAssets(g.owner, g.repo, dest));
+      return s;
     }
     if (/^https?:\/\//i.test(target)) {
       const url = target.replace(/^https:\/\/github\.com\/([^/]+)\/([^/]+)\/blob\//, 'https://raw.githubusercontent.com/$1/$2/');

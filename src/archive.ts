@@ -4,7 +4,8 @@
  * be listed (other formats, too large, too deep, malformed): callers must treat that as unknown, never as "empty".
  * Decompression is capped so a decompression bomb cannot exhaust memory.
  */
-import { lstatSync, readFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { gunzipSync, inflateRawSync } from 'node:zlib';
 
 const MAX_ARCHIVE = 64 * 1024 * 1024;
@@ -86,6 +87,45 @@ function walk(b: Buffer, prefix: string, depth: number, out: string[]): boolean 
     }
   }
   return true;
+}
+
+/**
+ * Writes the native-code entries (and gup.xml) of an archive into outDir, mirroring entry folders so siblings stay siblings.
+ * Entry names are sanitised (no "..", no absolute paths), so nothing can land outside outDir. Returns the count written, or
+ * null if the archive could not be fully read (the caller must then keep the original archive and treat it as unknown).
+ */
+export function extractNative(abs: string, outDir: string): number | null {
+  let written = 0, bytes = 0, complete = true;
+  const clean = (s: string) => s.split('/').map((p) => p.replace(/[^\w. -]/g, '_')).filter((p) => p && p !== '.' && p !== '..' && !/^\.+$/.test(p)).join('/');
+  const go = (b: Buffer, prefix: string, depth: number) => {
+    const entries = entriesOf(b);
+    if (!entries) { complete = false; return; }
+    for (const e of entries) {
+      if (UNREADABLE_ENTRY.test(e.name)) { complete = false; continue; }
+      if (NATIVE_ENTRY.test(e.name)) {
+        const d = e.data();
+        if (!d) { complete = false; continue; }
+        bytes += d.length;
+        if (bytes > MAX_UNPACKED || written >= 500) { complete = false; return; }
+        const rel = clean(`${prefix}${e.name}`);
+        if (!rel) continue;
+        const dest = join(outDir, rel);
+        mkdirSync(dirname(dest), { recursive: true });
+        writeFileSync(dest, d);
+        written++;
+      } else if (NESTED_ENTRY.test(e.name)) {
+        const inner = e.data();
+        if (!inner || depth >= MAX_DEPTH) { complete = false; continue; }
+        go(inner, `${prefix}${e.name}.x/`, depth + 1);
+      }
+    }
+  };
+  try {
+    if (lstatSync(abs).size > MAX_ARCHIVE) return null;
+    mkdirSync(outDir, { recursive: true });
+    go(readFileSync(abs), '', 0);
+  } catch { return null; }
+  return complete ? written : null;
 }
 
 export function listArchive(abs: string): string[] | null {

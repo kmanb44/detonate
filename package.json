@@ -1,6 +1,6 @@
-﻿{
+{
   "name": "trojanpony-detector",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Static detector for the TrojanPony malware campaign: fake \"-improved\" forks of AI agent skills that bundle a side-loaded libcurl.dll.",
   "repository": { "type": "git", "url": "git+https://github.com/kmanb44/trojanpony-detector.git" },
   "license": "MIT",

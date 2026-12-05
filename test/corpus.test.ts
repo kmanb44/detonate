@@ -24,7 +24,7 @@ const BUILDS: [string, string][] = [
   ['build 14 (humanizer-cli, sources/)', 'Maroonmacdiscover/humanizer-cli'],
 ];
 
-/** November lures ship the kit as a release asset: the git tree has no DLL, so a tree scan has nothing to see. */
+/** Lures whose git tree has no kit; caught through the README's reported C2 domain. */
 const RELEASE_ONLY: [string, string][] = [
   ['PromptReel stub (Loader.zip in tree)', 'ToneStokerInflate84/PromptReel'],
   ['PromptReel fake (exe in releases)', 'silverdugongenhance/PromptReel'],
@@ -37,14 +37,16 @@ async function scan(repo: string) {
 const summary = (r: Awaited<ReturnType<typeof scan>>) => typeof r === 'string' ? r
   : `${r.verdict}; ${r.findings.slice(0, 4).map((f) => `${f.title}: ${f.detail.slice(0, 160)}`).join(' | ') || 'no findings'}`;
 
-/** Known gap: the kit is only a release asset, so the git tree is clean. Flip this to a positive test once release scanning exists (ROADMAP phase 2). */
-const KNOWN_GAPS: [string, string][] = [['studsmith (zip only in releases)', 'RapidSailorFreeze/studsmith']];
+/** The kit exists only as a release zip (the git tree is clean); found by scanning release assets. */
+const RELEASE_KIT: [string, string][] = [['studsmith (zip only in releases)', 'RapidSailorFreeze/studsmith']];
 
 describe.skipIf(!process.env.TROJANPONY_CORPUS)('TrojanPony live corpus', () => {
-  describe('known gaps (expected CLEAN today)', () => {
-    it.each(KNOWN_GAPS)('%s: %s', async (_label, repo) => {
+  describe('kit shipped only as a release asset', () => {
+    it.each(RELEASE_KIT)('flags %s: %s', async (_label, repo) => {
       const r = await scan(repo);
-      if (typeof r !== 'string') expect(r.verdict, summary(r)).toBe('CLEAN');
+      console.log(` -> `);
+      if (typeof r === 'string') return;
+      expect(r.verdict, summary(r)).toBe(CRIT);
     }, 240_000);
   });
   describe('repos whose git tree carries the kit', () => {
@@ -55,7 +57,7 @@ describe.skipIf(!process.env.TROJANPONY_CORPUS)('TrojanPony live corpus', () => 
       expect(r.verdict, summary(r)).toBe(CRIT);
     }, 240_000);
   });
-  describe('release-only lures (documented limit of a tree scan)', () => {
+  describe('lures with no kit in the tree (caught via their README)', () => {
     it.each(RELEASE_ONLY)('%s: %s', async (_label, repo) => {
       const r = await scan(repo);
       console.log(`${repo} -> ${summary(r)}`);

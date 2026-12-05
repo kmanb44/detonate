@@ -1,30 +1,31 @@
 # trojanpony-detector
 
-A static detector for one thing: the **"TrojanPony"** campaign. These are fake "-improved" forks of popular agent skills that bundle a renamed Notepad++ updater (`GUP.exe` + `gup.xml`) with a malicious `libcurl.dll`.
+A quick triage check: **should I look harder at this repo before I install it?** It looks for one thing, the **"TrojanPony"** campaign: fake "-improved" forks of popular agent skills that bundle a renamed Notepad++ updater (`GUP.exe` + `gup.xml`) with a malicious `libcurl.dll`.
 
-It is **not** a general malware, prompt-injection or credential-theft scanner, and a `CLEAN` result says nothing about anything other than this campaign. It **never executes anything** from the target.
+It is a hint, not a security product. It is **not** a general malware, prompt-injection or credential-theft scanner, and `CLEAN` says nothing about anything other than this campaign. It **never executes anything** from the target. For GitHub targets it also downloads the latest releases' assets (the kit is sometimes only there) and reads them as bytes.
 
-> **Status: early, public testing.** It is a signal, not a verdict. Read the cited `file:line` before calling anything malicious. Indicators come from vendor reports (AIR Security, StepSecurity) and are not independently verified.
+> **Status: early, public testing.** Read the cited `file:line` before calling anything malicious. Indicators come from vendor reports (AIR Security, StepSecurity) and are not independently verified.
 
 ```
 npx trojanpony-detector ./my-skill
 npx trojanpony-detector github:owner/repo/path/to/skill
 npx trojanpony-detector https://github.com/owner/repo --json --report report.md
+npx trojanpony-detector owner/repo --no-releases    # git tree only, no release downloads
 ```
 
 Exit codes: `0` CLEAN, `1` SUSPICIOUS, `2` LIKELY TROJANPONY, `3` error.
 
 ## How well does it work?
 
-| Test | Result (v0.2.0, 2026-12-05) |
+| Test | Result (v0.3.0, 2026-12-05) |
 |---|---|
 | Synthetic evasion suite (32 mutations of the kit: renamed files, encodings, nested archives, ...) | 32 / 32 flagged |
-| Known kit-carrying repos (real, live) | 10 / 10 flagged LIKELY TROJANPONY; 2 PromptReel lures flagged via their README; 1 release-asset-only repo (studsmith) is CLEAN (known gap) |
+| Known kit-carrying repos (real, live) | 10 / 10 flagged LIKELY TROJANPONY; 2 PromptReel lures flagged via their README; the release-asset-only repo (studsmith) is flagged by scanning its release zips |
 | Clean repos that ship .exe/.dll (git-for-windows/build-extra, WinMerge, Chocolatey, UPX, SumatraPDF, x64dbg, Notepad++, WinGup, curl) and clean agent-skill repos | 0 reported. One false positive (a git basic-auth ase64 in a workflow) was found and fixed |
 
 The false-positive sample is small (about 25 repos), not a rate.
 - The rules were tuned against about 10 real positives. A new variant by the same author could still slip through, and the synthetic suite was written by the same people who wrote the rules.
-- Known gap: a kit shipped only as a release asset (e.g. `RapidSailorFreeze/studsmith`) is invisible to a scan of the git tree.
+- Release assets: only the latest 5 releases, assets up to 100 MB each (300 MB total); `7z`/`rar`/`xz`/`bz2` archives are not opened (a note says how many were skipped). Unauthenticated GitHub API calls are rate limited (60/hour): set `GITHUB_TOKEN` to scan many repos. If the API call fails you get a note, not a silent `CLEAN`.
 - It cannot judge what an arbitrary binary does. By design it will not flag a bundled exe that has no library partner and no fingerprint, so a kit rebuilt without the DLL would be missed.
 - A write-up that quotes the indicators will match them, including [data/indicators.json](data/indicators.json) in this repo.
 
@@ -33,6 +34,7 @@ The false-positive sample is small (about 25 repos), not a rate.
 Everything is read-only: files are inspected by content, nothing is loaded or run.
 
 - **Bundled native code** (exe/dll/so/dylib/...), found by header, not name, including inside zip/tar archives (two levels deep) and base64/hex-encoded PE files. A lone exe or DLL is **not** reported, wherever it sits and whatever launches it. What is reported: **SUSPICIOUS** for a program next to a curl-shaped library (named `*curl*`, or exporting only `curl_*` functions), since real apps ship that too, a bundled unmodified `GUP.exe`, an encoded program, or an archive in an agent-loaded folder that cannot be listed; **LIKELY TROJANPONY** for `gup.xml` next to a program not named `gup.exe`, or any fingerprint below (including a renamed GUP.exe).
+- **Release assets** (GitHub targets): zips and tarballs are unpacked safely (only native entries, sanitised paths) so the fingerprints below apply inside them.
 - **TrojanPony fingerprints**, via a small PE parser: a version resource saying `GUP.exe` on a differently named file; a DLL that exports only a small subset of `curl_*` functions including the four that GUP calls (genuine libcurl exports far more); `libcurl.dll` in the reported size bands; SHA-256 matches; campaign strings. Text files are searched for the reported mutex, task paths, C2 names, a Defender exclusion paired with `gpupdate /force`, and CI workflows that post to Telegram or dump the environment. Hashes and names rotate per build, so they are accelerators, not the main check.
 - The scan fails closed: a walk that is cut short or an archive that cannot be listed is reported rather than skipped.
 

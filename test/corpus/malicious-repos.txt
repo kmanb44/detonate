@@ -17,7 +17,7 @@ EngYaman/ponytail-improved | ponytail-improved | skills/ponytail/, build 13 (797
 Maroonmacdiscover/humanizer-cli | humanizer-cli | sources/ (humanizer.exe), build 14 | live
 
 ## B. Live, November lures (kit is a release asset or a stub, not a DLL in the tree)
-RapidSailorFreeze/studsmith | AI-app lure | release zips only (tree is clean; trojanpony-detector reports CLEAN: known gap) | live
+RapidSailorFreeze/studsmith | AI-app lure | release zips only (tree is clean; found by release-asset scanning) | live
 ToneStokerInflate84/PromptReel | PromptReel stub | Loader.zip in the tree; README names promptreel.xo.je (trojanpony-detector flags the README) | live
 silverdugongenhance/PromptReel | PromptReel fake | exe in releases; README names promptreel.xo.je (trojanpony-detector flags the README) | live
 

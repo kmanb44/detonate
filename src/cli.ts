@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env node
+#!/usr/bin/env node
 import { writeFileSync } from 'node:fs';
 import { Command } from 'commander';
 import { VERSION, scan } from './pipeline';
@@ -11,6 +11,7 @@ program
   .description('Check an agent skill or repo for the TrojanPony malware campaign (fake "-improved" forks bundling a side-loaded libcurl.dll). Nothing is executed.')
   .version(VERSION)
   .argument('<target>', 'GitHub link, owner/repo, ./dir, github:owner/repo[/path][@ref], or a raw SKILL.md URL')
+  .option('--no-releases', 'do not download GitHub release assets (git tree only)')
   .option('--json', 'print the report as JSON on stdout')
   .option('--report <file>', 'write a markdown report')
   .action(async (targetArg: string, o) => {
@@ -25,7 +26,7 @@ program
     }
     stderr.write(`Target: ${target}\n`);
     try {
-      const report = await scan(target, (m) => stderr.write(`- ${m}\n`));
+      const report = await scan(target, (m) => stderr.write(`- ${m}\n`), { releases: o.releases !== false });
       if (o.report) writeFileSync(o.report, renderMarkdown(report));
       if (o.json) process.stdout.write(JSON.stringify(report, null, 2) + '\n');
       else process.stdout.write(renderTerminal(report, !!process.stdout.isTTY && !process.env.NO_COLOR));
