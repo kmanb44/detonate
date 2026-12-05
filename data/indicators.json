@@ -1,7 +1,7 @@
 {
   "version": 1,
   "updated": "2026-12-04",
-  "description": "TrojanPony indicators. Vendor-reported unless noted; hashes and names rotate per build. Edit this file to add indicators; no code change needed. Override the whole file with the DETONATE_INDICATORS environment variable.",
+  "description": "TrojanPony indicators. Vendor-reported unless noted; hashes and names rotate per build. Edit this file to add indicators; no code change needed. Override the whole file with the TROJANPONY_INDICATORS environment variable.",
   "sources": [
     "https://www.air.security/blog-posts/trojanpony (2026-11-26)",
     "https://www.stepsecurity.io/blog/trojanpony-fake-ai-agent-skill-forks-analysis (2026-12-02)"
@@ -201,7 +201,7 @@
     },
     {
       "id": "workflow-secret-dump",
-      "regex": "(printenv|\\benv\\b|toJSON\\(\\s*secrets\\s*\\)|secrets\\.[A-Za-z_]+)[^\\n]*\\|\\s*(base64(?!\\s+(-d|-D|--decode))|xxd(?!\\s+-r))",
+      "regex": "^(?!.*(x-access-token|extraheader|authorization: *basic)).*?(printenv|\\benv\\b|toJSON\\(\\s*secrets\\s*\\)|secrets\\.[A-Za-z_]+)[^\\n]*\\|\\s*(base64(?!\\s+(-d|-D|--decode))|xxd(?!\\s+-r))",
       "flags": "i",
       "strong": true,
       "why": "GitHub workflow encodes secrets or the environment for extraction",

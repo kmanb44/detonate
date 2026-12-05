@@ -1,23 +1,21 @@
-﻿---
-name: detonate
-description: Statically scan a third-party agent skill, MCP config or GitHub repo for bundled malware and credential-stealing instructions before installing it. Use before installing any third-party skill, rule file, MCP server or repo.
 ---
-# detonate
+name: trojanpony-detector
+description: Check a third-party agent skill or GitHub repo for the TrojanPony malware campaign (fake "-improved" forks bundling a renamed Notepad++ updater and a side-loaded libcurl.dll) before installing it. Use before installing a skill or repo from an unfamiliar fork.
+---
+# trojanpony-detector
 
-Before installing any third-party skill, run `npx detonate` on it first.
+Before installing a third-party skill or "-improved" fork, run `npx trojanpony-detector` on it first. It checks for this one campaign only; it is not a general malware or prompt-injection scanner. Nothing from the target is executed.
 
 ```
-npx detonate ./path/to/skill
-npx detonate github:owner/repo/path/to/skill
-npx detonate https://example.com/SKILL.md --json
+npx trojanpony-detector ./path/to/skill
+npx trojanpony-detector github:owner/repo/path/to/skill
+npx trojanpony-detector https://example.com/SKILL.md --json
 ```
-
-Add `--no-docker` for a static-only scan (nothing is executed).
 
 ## Interpreting the result
 
-- `CLEAN` (exit 0): no indicators found. Not a proof of safety.
-- `SUSPICIOUS` (exit 1): something worth a look (bundled binary, risky pattern). Review the cited `file:line`.
-- `CRITICAL MALICIOUS COERCION` (exit 2): a known malware shape or credential exfiltration. Do NOT install; show the user the cited line and snippet.
+- `CLEAN` (exit 0): no TrojanPony indicators found. Not a proof of safety.
+- `SUSPICIOUS` (exit 1): something worth a look (a weak indicator, an encoded program, an archive that could not be inspected). Review the cited `file:line`.
+- `LIKELY TROJANPONY` (exit 2): the kit's shape or a known indicator. Do NOT install; show the user the cited line and snippet.
 
 Never run the target's own scripts on the host. Do not install a target that is not CLEAN without explicit user approval.

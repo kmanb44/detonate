@@ -1,18 +1,17 @@
 ﻿{
-  "name": "detonate",
-  "version": "0.1.0",
-  "description": "Static scanner for untrusted AI agent skills and repos; detects the TrojanPony fake-skill malware campaign.",
-  "repository": { "type": "git", "url": "git+https://github.com/kmanb44/detonate.git" },
+  "name": "trojanpony-detector",
+  "version": "0.2.0",
+  "description": "Static detector for the TrojanPony malware campaign: fake \"-improved\" forks of AI agent skills that bundle a side-loaded libcurl.dll.",
+  "repository": { "type": "git", "url": "git+https://github.com/kmanb44/trojanpony-detector.git" },
   "license": "MIT",
   "bin": {
-    "detonate": "./dist/cli.js"
+    "trojanpony-detector": "./dist/cli.js"
   },
   "main": "./dist/pipeline.js",
   "files": [
     "dist",
     "data",
     "SKILL.md",
-    "examples",
     "LICENSE",
     "README.md"
   ],
@@ -20,17 +19,17 @@
     "node": ">=18"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && node scripts/copy-assets.mjs",
+    "build": "tsc -p tsconfig.json",
     "prepare": "npm run build",
     "test": "npm run build && tsc --noEmit -p test/tsconfig.json && vitest run"
   },
   "keywords": [
-    "agent",
-    "skills",
-    "security",
-    "mcp",
-    "sandbox",
-    "canary"
+    "trojanpony",
+    "malware",
+    "detector",
+    "agent-skills",
+    "supply-chain",
+    "security"
   ],
   "dependencies": {
     "commander": "^15.1.0"

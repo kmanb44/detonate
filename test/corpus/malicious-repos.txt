@@ -1,10 +1,10 @@
 # TrojanPony corpus: repos reported to carry (or lure for) the kit. Source: research reports 01/02, checked via the GitHub API on 2026-12-04.
-# WARNING: these contain real malware. Scan them with detonate (it clones with hooks disabled and never executes anything).
+# WARNING: these contain real malware. Scan them with trojanpony-detector (it clones with hooks disabled and never executes anything).
 # Never open, run or install anything from them on a machine you care about. Repos can be deleted at any time.
 #
 # Format: owner/repo | lure | where the kit sits | status
 
-## A. Live, kit in the git tree, opened and confirmed (these are the 10 in test/corpus.test.ts; detonate flags all 10 as CRITICAL)
+## A. Live, kit in the git tree, opened and confirmed (these are the 10 in test/corpus.test.ts; trojanpony-detector flags all 10 as CRITICAL)
 CraterMinisterPlot26/andrej-karpathy-skills | andrej-karpathy-skills | repo root (fastsetup.exe), build 3 | live
 materialwhalespot/agents-council | agents-council | skills/agent-council/scripts/ (council-worker.exe), build 4 | live
 RoadSquidRuin/openclaude-improved | openclaude-improved | bin/ (vibecodecalc.exe), build 5 | live
@@ -17,9 +17,9 @@ EngYaman/ponytail-improved | ponytail-improved | skills/ponytail/, build 13 (797
 Maroonmacdiscover/humanizer-cli | humanizer-cli | sources/ (humanizer.exe), build 14 | live
 
 ## B. Live, November lures (kit is a release asset or a stub, not a DLL in the tree)
-RapidSailorFreeze/studsmith | AI-app lure | release zips only (tree is clean; detonate reports CLEAN: known gap) | live
-ToneStokerInflate84/PromptReel | PromptReel stub | Loader.zip in the tree; README names promptreel.xo.je (detonate flags the README) | live
-silverdugongenhance/PromptReel | PromptReel fake | exe in releases; README names promptreel.xo.je (detonate flags the README) | live
+RapidSailorFreeze/studsmith | AI-app lure | release zips only (tree is clean; trojanpony-detector reports CLEAN: known gap) | live
+ToneStokerInflate84/PromptReel | PromptReel stub | Loader.zip in the tree; README names promptreel.xo.je (trojanpony-detector flags the README) | live
+silverdugongenhance/PromptReel | PromptReel fake | exe in releases; README names promptreel.xo.je (trojanpony-detector flags the README) | live
 
 ## C. Reported but not confirmed (seen in API listings, never tree-walked)
 holeibisproduce/openclaude-improved | likely build 5 again | unverified

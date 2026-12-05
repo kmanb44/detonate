@@ -105,38 +105,48 @@ export function scanBinaries(dir: string): BinaryScan {
   }
 
   // archives are hits only when their entry names include native code / gup.xml, or (agent-loaded folders only) they cannot be listed
-  const findings: BinaryFinding[] = hits.map((h) => {
-    const reasons: string[] = [];
-    const soft: string[] = []; // context that is reported but does not make a file critical on its own
+  // A file is only reported when it carries a TrojanPony signal. Being a bundled exe or DLL, sitting in a folder the agent loads,
+  // or being named by a script is context shown alongside a signal, never a finding on its own.
+  const findings: BinaryFinding[] = hits.flatMap((h): BinaryFinding[] => {
+    const reasons: string[] = []; // hard campaign signals: make the finding critical
+    const soft: string[] = []; // weak campaign signals: suspicious
+    const context: string[] = []; // generic facts, only shown when a signal exists
     const siblings = byDir.get(dirOf(h.rel)) ?? [];
     const isLib = (x: Hit) => /\.(dll|so|dylib)$/i.test(x.rel);
     const winish = (x: Hit) => x.format.startsWith('PE') || (x.format.startsWith('unverified') && /\.(exe|dll|scr|com)$/i.test(x.rel));
     const isDll = isLib(h);
-    // a Windows program next to a Windows library in one folder is the DLL side-loading shape
-    const partner = siblings.find((o) => o !== h && winish(o) && winish(h) && isLib(o) !== isDll);
-    if (partner) reasons.push(`shipped next to ${partner.rel}: executable + library pair (DLL side-loading shape)`);
-    if (isDll && SIDELOAD_NAMES.test(baseOf(h.rel)) && h.format.startsWith('PE')) reasons.push(`${baseOf(h.rel)} is a commonly hijacked system/library DLL name`);
+    // A Windows program next to a curl-shaped library is the kit's side-loading shape. A real app can ship exe + libcurl.dll too,
+    // so this alone is only "possible"; the fingerprints below and the gup.xml rule are what make it "likely".
+    const curlShaped = (x: Hit) => {
+      if (/curl/i.test(baseOf(x.rel))) return true;
+      if (!x.format.startsWith('PE')) return false;
+      const ex = parsePe(join(dir, x.rel))?.exports ?? [];
+      return ex.length > 0 && ex.every((n) => n.startsWith('curl_'));
+    };
+    const partner = siblings.find((o) => o !== h && winish(o) && winish(h) && isLib(o) !== isDll && curlShaped(isDll ? h : o) && /\.(exe|scr|com)$/i.test(isDll ? o.rel : h.rel));
+    if (partner) soft.push(`shipped next to ${partner.rel}: program + curl library pair (the DLL side-loading shape; real apps can ship this too)`);
+    if (isDll && SIDELOAD_NAMES.test(baseOf(h.rel)) && h.format.startsWith('PE')) context.push(`${baseOf(h.rel)} is a commonly hijacked system/library DLL name`);
+    if (h.format.startsWith('encoded PE')) soft.push('a Windows program stored as encoded text (something must decode it before it can run)');
+    // gup.xml next to a program that is NOT named gup.exe: the updater config that makes a renamed GUP load the side-loaded DLL.
+    // (A real Notepad++ updater folder has gup.exe itself, so that is not flagged.)
     const gup = [...baseOfFiles(files, dirOf(h.rel))].find((f) => f.toLowerCase() === 'gup.xml');
-    if (gup) reasons.push('WinGup updater config (gup.xml) in the same folder (the pattern used to launch a side-loaded DLL)');
+    const renamedExe = siblings.some((o) => /\.(exe|scr|com)$/i.test(o.rel) && winish(o) && baseOf(o.rel).toLowerCase() !== 'gup.exe');
+    if (gup && renamedExe) reasons.push('WinGup updater config (gup.xml) next to a program not named gup.exe (the layout used to launch a side-loaded DLL)');
     // an archive in a skills folder is common (templates, assets); it is only critical when a script or config names it
-    if (h.native && ACTIVE_DIR.test(h.rel)) reasons.push('inside a folder the agent host loads or runs automatically');
+    if (h.native && ACTIVE_DIR.test(h.rel)) context.push('inside a folder the agent host loads or runs automatically');
+    if (!h.native && !h.nat && h.inner === null) soft.push('archive that could not be listed, in a folder the agent host loads (cannot be checked for the kit)');
     if (h.nat) {
       const inside = h.inner!.filter((n) => NATIVE_ENTRY.test(n));
-      const exeAndLib = inside.some((n) => /\.(exe|scr|msi)$/i.test(n)) && inside.some((n) => /\.(dll|so|dylib)$/i.test(n));
+      const exes = inside.filter((n) => /\.(exe|scr|msi)$/i.test(n));
+      const curlLib = inside.some((n) => /\.(dll|so|dylib)$/i.test(n) && /curl/i.test(n));
       const why = `contains native code: ${inside.slice(0, 4).join(', ')}${inside.length > 4 ? `, +${inside.length - 4} more` : ''}`;
-      const launchable = inside.some((n) => LAUNCHABLE_ENTRY.test(n));
-      // a library-only archive (a Python wheel) is not a kit: critical needs a program inside, a program + library pair, or gup.xml
-      ((ACTIVE_DIR.test(h.rel) && launchable) || exeAndLib || inside.some((n) => /gup\.xml$/i.test(n)) ? reasons : soft).push(why);
+      // same tiers as loose files: gup.xml + a program not named gup.exe is likely; program + curl library is possible; anything else is not a signal
+      if (inside.some((n) => /gup\.xml$/i.test(n)) && exes.some((n) => !/(^|\/)gup\.exe$/i.test(n))) reasons.push(why);
+      else if (exes.length && curlLib) soft.push(why);
+      else context.push(why);
     }
     const ref = refs.get(h.rel);
-    if (ref) {
-      // A script naming a bundled file is only a launcher when the file is a program. Libraries are loaded by their own code,
-      // and test fixtures / vendored tools / the Gradle wrapper are named by build scripts all the time (seen on ~20 of 400 real repos).
-      const library = /\.(dll|so|dylib|node|sys|ocx|drv|bundle)$/i.test(h.rel) || (!h.native && !h.nat && !ACTIVE_DIR.test(h.rel)) // an archive that cannot be listed only matters in an agent-loaded folder
-        || (!!h.nat && !h.inner!.some((n) => LAUNCHABLE_ENTRY.test(n))); // wheels and other archives of libraries are named by READMEs and build files all the time
-      const benignDir = /(^|\/)(tests?|__tests__|spec|fixtures?|testdata|vendor|third[_-]?party|3rdparty|node_modules)(\/|$)/i.test(h.rel);
-      (library || benignDir ? soft : reasons).push(`named by ${ref.file}:${ref.line}, which launches or references it`);
-    }
+    if (ref) context.push(`named by ${ref.file}:${ref.line}, which launches or references it`);
     // Fingerprints of the TrojanPony kit (see iocs.ts). These look inside the file but never execute or load it.
     if (h.format.startsWith('PE')) {
       const abs = join(dir, h.rel);
@@ -161,10 +171,9 @@ export function scanBinaries(dir: string): BinaryScan {
       const strs = scanBinaryStrings(abs);
       if (strs.labels.length) (strs.critical ? reasons : soft).push(`contains campaign strings: ${strs.labels.join(', ')}`);
     }
+    if (!reasons.length && !soft.length) return []; // no campaign signal: a bundled binary on its own is not reported
     const critical = reasons.length > 0;
-    reasons.push(...soft);
-    if (!critical && !soft.length) reasons.push(h.native ? 'native executable/library bundled in the target' : 'archive bundled in an agent-loaded folder');
-    return { rel: h.rel, format: h.format, size: h.size, severity: critical ? 'critical' : 'suspicious', reasons, ref };
+    return [{ rel: h.rel, format: h.format, size: h.size, severity: critical ? 'critical' : 'suspicious', reasons: [...reasons, ...soft, ...context], ref }];
   });
   return { findings, scanned: files.length, truncated };
 }

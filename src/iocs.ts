@@ -1,7 +1,7 @@
-﻿/**
+/**
  * Static indicators for the TrojanPony campaign (fake "improved" agent-skill forks that bundle a renamed Notepad++
  * updater + gup.xml + a malicious libcurl.dll). The data lives in data/indicators.json so it can be updated without
- * touching code; set DETONATE_INDICATORS=<path> to use a different file. Everything is vendor-reported (AIR Security,
+ * touching code; set TROJANPONY_INDICATORS=<path> to use a different file. Everything is vendor-reported (AIR Security,
  * StepSecurity). Hashes and names rotate per build, so they are accelerators, never the only check.
  */
 import { closeSync, lstatSync, openSync, readFileSync, readSync } from 'node:fs';
@@ -32,7 +32,7 @@ const cache = new Map<string, Indicators>();
 function bad(path: string, why: string): never { throw new Error(`Invalid indicators file ${path}: ${why}`); }
 
 /** Loads and validates the indicator file. A missing or malformed file is an error, never silently "no indicators". */
-export function loadIndicators(path: string = process.env.DETONATE_INDICATORS || DEFAULT_PATH): Indicators {
+export function loadIndicators(path: string = process.env.TROJANPONY_INDICATORS || DEFAULT_PATH): Indicators {
   const hit = cache.get(path);
   if (hit) return hit;
   let j: any;

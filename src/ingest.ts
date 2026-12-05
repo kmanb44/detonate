@@ -1,4 +1,4 @@
-/** Safe target fetcher. Never runs lifecycle scripts, git hooks or any code from the target. */
+﻿/** Safe target fetcher. Never runs lifecycle scripts, git hooks or any code from the target. */
 import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
@@ -35,7 +35,7 @@ export function parseGithub(target: string): { owner: string; repo: string; sub:
 }
 
 export async function ingest(target: string): Promise<Staged> {
-  const root = mkdtempSync(join(tmpdir(), 'detonate-'));
+  const root = mkdtempSync(join(tmpdir(), 'trojanpony-detector-'));
   const staged = (dir: string, kind: Staged['kind']): Staged => ({
     dir, kind, origin: target, cleanup: () => rmSync(root, { recursive: true, force: true }),
   });

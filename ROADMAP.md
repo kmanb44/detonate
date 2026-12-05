@@ -1,4 +1,4 @@
-﻿# Roadmap: a TrojanPony detector people can rely on
+# Roadmap: a TrojanPony detector people can rely on
 
 Goal: a small static scanner that finds the TrojanPony kit (and the next campaign shaped like it) in repos, skills,
 plugins and release assets, with published detection and false-positive rates. Nothing is executed.
@@ -29,7 +29,7 @@ Status legend: [x] done, [ ] planned. Items are in priority order within each ph
 - [ ] Skills-registry check: scan a skill by its registry listing before install.
 
 ## Phase 4: trust and focus
-- [ ] Split a lean static scanner from the optional container sandbox; rename the project to match what it does.
+- [x] Narrowed to TrojanPony only (v0.2.0): generic instruction rules, container sandbox and canaries removed; project renamed to trojanpony-detector.
 - [ ] Minimal dependencies, no network except fetching the target, signed / provenance-attested npm releases.
 - [ ] Publish detection rate and false-positive rate with every release; changelog for indicator updates.
 - [ ] Contact AIR Security and StepSecurity for sample data we lack (exports, imphash, timestamps, fork census).

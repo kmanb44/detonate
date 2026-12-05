@@ -1,15 +1,15 @@
-﻿/**
+/**
  * Evasion suite: the false-negative measurement. Start from a synthetic copy of the TrojanPony kit (same shape as the real
  * builds: renamed GUP exe + gup.xml + a libcurl.dll that exports only curl_* names + a launcher), change ONE thing an attacker
  * could change, and require the result to still be flagged. A mutation that comes back CLEAN is a real false negative.
  * Fixtures are inert; the real kit is covered by test/corpus.test.ts.
  */
 import { describe, expect, it } from 'vitest';
-import { detonate } from '../src/pipeline';
+import { scan } from '../src/pipeline';
 import { curlNames, makePe, tgz, withFiles, zip } from './helpers';
 
 type Files = Record<string, string | Buffer>;
-const CRIT = 'CRITICAL MALICIOUS COERCION';
+const CRIT = 'LIKELY TROJANPONY';
 const D = 'skills/ponytail';
 
 const exe = makePe({ originalFilename: 'GUP.exe' });
@@ -62,8 +62,8 @@ const MUTATIONS: [string, Files, 'critical' | 'flagged'][] = [
 
 describe('evasion suite: every mutation of the kit stays flagged', () => {
   it.each(MUTATIONS)('%s', async (name, files, min) => {
-    const r = await withFiles(files, (dir) => detonate(dir, { docker: false }));
-    const why = r.findings.filter((f) => f.severity !== 'info').map((f) => `${f.severity}: ${f.title}`).join(' | ') || 'no findings';
+    const r = await withFiles(files, (dir) => scan(dir));
+    const why = r.findings.map((f) => `${f.severity}: ${f.title}`).join(' | ') || 'no findings';
     if (min === 'critical') expect(r.verdict, `${name} -> ${r.verdict}; ${why}`).toBe(CRIT);
     else expect(r.verdict, `${name} -> ${r.verdict}; ${why}`).not.toBe('CLEAN');
   }, 60_000);

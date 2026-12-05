@@ -1,4 +1,4 @@
-﻿/** Inert synthetic fixtures shared by the evasion suite. No real malware: these are structurally valid but contain no code. */
+/** Inert synthetic fixtures shared by the evasion suite. No real malware: these are structurally valid but contain no code. */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -70,7 +70,7 @@ export const tgz = (entries: Record<string, string>): Buffer => {
 };
 
 export async function withFiles<T>(files: Record<string, string | Buffer>, fn: (dir: string) => Promise<T>): Promise<T> {
-  const dir = mkdtempSync(join(tmpdir(), 'detonate-e-'));
+  const dir = mkdtempSync(join(tmpdir(), 'tpd-e-'));
   try {
     for (const [rel, data] of Object.entries(files)) { mkdirSync(dirname(join(dir, rel)), { recursive: true }); writeFileSync(join(dir, rel), data); }
     return await fn(dir);

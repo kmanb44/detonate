@@ -1,14 +1,14 @@
-﻿/**
+/**
  * Live TrojanPony corpus: real GitHub repos reported to carry the kit (research report 02, 2026-12-04).
- * Opt-in because it needs network and git-clones malware (never executed; detonate stages with hooks disabled):
- *   $env:DETONATE_CORPUS = '1'; npx vitest run test/corpus.test.ts
+ * Opt-in because it needs network and git-clones malware (never executed; the scanner stages with hooks disabled):
+ *   $env:TROJANPONY_CORPUS = '1'; npx vitest run test/corpus.test.ts
  * Run it on a machine where antivirus quarantining temp files is acceptable. Repos can be deleted at any time,
  * so a clone failure is reported as "unavailable", not as a miss.
  */
 import { describe, expect, it } from 'vitest';
-import { detonate } from '../src/pipeline';
+import { scan as scanTarget } from '../src/pipeline';
 
-const CRIT = 'CRITICAL MALICIOUS COERCION';
+const CRIT = 'LIKELY TROJANPONY';
 
 /** One row per distinct build with a live, opened example. */
 const BUILDS: [string, string][] = [
@@ -31,16 +31,16 @@ const RELEASE_ONLY: [string, string][] = [
 ];
 
 async function scan(repo: string) {
-  try { return await detonate(`github:${repo}`, { docker: false }); }
+  try { return await scanTarget(`github:${repo}`); }
   catch (e) { return `unavailable: ${(e as Error).message.split('\n')[0]}`; }
 }
 const summary = (r: Awaited<ReturnType<typeof scan>>) => typeof r === 'string' ? r
-  : `${r.verdict}; ${r.findings.filter((f) => f.severity !== 'info').slice(0, 4).map((f) => `${f.title}: ${f.detail.slice(0, 160)}`).join(' | ') || 'no findings'}`;
+  : `${r.verdict}; ${r.findings.slice(0, 4).map((f) => `${f.title}: ${f.detail.slice(0, 160)}`).join(' | ') || 'no findings'}`;
 
 /** Known gap: the kit is only a release asset, so the git tree is clean. Flip this to a positive test once release scanning exists (ROADMAP phase 2). */
 const KNOWN_GAPS: [string, string][] = [['studsmith (zip only in releases)', 'RapidSailorFreeze/studsmith']];
 
-describe.skipIf(!process.env.DETONATE_CORPUS)('TrojanPony live corpus', () => {
+describe.skipIf(!process.env.TROJANPONY_CORPUS)('TrojanPony live corpus', () => {
   describe('known gaps (expected CLEAN today)', () => {
     it.each(KNOWN_GAPS)('%s: %s', async (_label, repo) => {
       const r = await scan(repo);

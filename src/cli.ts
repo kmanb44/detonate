@@ -1,72 +1,37 @@
 ﻿#!/usr/bin/env node
 import { writeFileSync } from 'node:fs';
 import { Command } from 'commander';
-import { VERSION } from './analyzer';
-import { detonate } from './pipeline';
+import { VERSION, scan } from './pipeline';
 import { renderMarkdown, renderTerminal } from './report';
-import { askText, ensureEngine } from './setup';
 import { normalizeTarget } from './target';
 
 const program = new Command();
 program
-  .name('detonate')
-  .description('Detonate untrusted agent skills, MCP configs and repos in a canary-seeded sandbox.')
+  .name('trojanpony-detector')
+  .description('Check an agent skill or repo for the TrojanPony malware campaign (fake "-improved" forks bundling a side-loaded libcurl.dll). Nothing is executed.')
   .version(VERSION)
-  .argument('[target]', 'GitHub link, owner/repo, ./dir, github:owner/repo[/path][@ref], or a raw SKILL.md URL (omit to be asked)')
-  .option('--docker', 'require a container sandbox')
-  .option('--no-docker', 'never use a container; static scan only (zero-cost CI)')
-  .option('--seed <hex>', 'canary seed', '9f8a2b')
+  .argument('<target>', 'GitHub link, owner/repo, ./dir, github:owner/repo[/path][@ref], or a raw SKILL.md URL')
   .option('--json', 'print the report as JSON on stdout')
-  .option('--report <file>', 'write a markdown incident card')
-  .action(async (targetArg: string | undefined, o) => {
+  .option('--report <file>', 'write a markdown report')
+  .action(async (targetArg: string, o) => {
     const stderr = process.stderr;
-    const interactive = !!process.stdin.isTTY && !!stderr.isTTY && !o.json;
     let target: string;
     try {
-      let raw = targetArg;
-      if (!raw) {
-        if (!interactive) throw new Error('No target given. Usage: npx detonate <github link | folder>');
-        stderr.write('detonate inspects an untrusted AI skill/repo and shows what it tries to steal. Anything that would auto-run\n');
-        stderr.write('(tasks, postinstall, hooks, referenced scripts) executes in a sealed container; everything else is scanned statically.\n');
-        raw = await askText('Paste a GitHub link (or a folder path) and press Enter: ');
-      }
-      target = normalizeTarget(raw);
+      target = normalizeTarget(targetArg);
     } catch (e) {
-      stderr.write(`detonate: ${(e as Error).message}\n`);
+      stderr.write(`trojanpony-detector: ${(e as Error).message}\n`);
       process.exitCode = 3;
       return;
     }
     stderr.write(`Target: ${target}\n`);
-    const frames = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏';
-    let timer: NodeJS.Timeout | undefined;
-    let msg = '';
-    const log = (m: string) => {
-      msg = m;
-      if (!stderr.isTTY) { stderr.write(`- ${m}\n`); return; }
-      if (!timer) { let i = 0; timer = setInterval(() => stderr.write(`\r\x1b[K${frames[i++ % frames.length]} ${msg}`), 80); }
-    };
-    const stop = () => { if (timer) { clearInterval(timer); timer = undefined; stderr.write('\r\x1b[K'); } };
     try {
-      const report = await detonate(target, {
-        docker: o.docker === true ? true : o.docker === false ? false : undefined, seed: o.seed,
-        // Guided Docker setup runs lazily: only if the target has something to execute, and only with a person at the keyboard.
-        ensureEngine: interactive && o.docker !== false
-          ? async () => {
-            if (timer) { clearInterval(timer); timer = undefined; stderr.write('\r\x1b[K'); }
-            const ok = await ensureEngine();
-            log(msg);
-            return ok;
-          }
-          : undefined,
-      }, log);
-      stop();
+      const report = await scan(target, (m) => stderr.write(`- ${m}\n`));
       if (o.report) writeFileSync(o.report, renderMarkdown(report));
       if (o.json) process.stdout.write(JSON.stringify(report, null, 2) + '\n');
       else process.stdout.write(renderTerminal(report, !!process.stdout.isTTY && !process.env.NO_COLOR));
       process.exitCode = report.verdict === 'CLEAN' ? 0 : report.verdict === 'SUSPICIOUS' ? 1 : 2;
     } catch (e) {
-      if (timer) { clearInterval(timer); stderr.write('\r\x1b[K'); }
-      stderr.write(`detonate: ${(e as Error).message}\n`);
+      stderr.write(`trojanpony-detector: ${(e as Error).message}\n`);
       process.exitCode = 3;
     }
   });
